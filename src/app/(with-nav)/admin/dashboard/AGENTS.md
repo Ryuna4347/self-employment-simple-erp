@@ -38,6 +38,7 @@
 - 비교 자료는 매출 추이 차트와 누적 매출 차트에만 쓴다. 총매출 카드 증감률, 클릭 상세 패널 등에는 표시하지 않는다
 - 최근 미수금은 오늘 날짜 제외
 - 추가/제거 매장 카운트 및 목록은 근무기록 1건 이상 보유 매장만 포함 (등록만 된 빈 매장 제외)
+- 제거된 매장은 `isDeleted: true` 기준이라 "삭제 매장" 화면(`/admin/deleted-stores`)에서 복구하면 목록·카운트에서 빠진다. 카드 헤더의 링크("복구 관리", VIEWER는 "전체 보기")로 이동
 
 ### 누적 매출 차트 (클라이언트 파생)
 - 매출 추이 차트 바로 아래. 제목은 일별 "월 누적 매출", 월별 "연 누적 매출". `chart[].revenue`·`compareRevenue`·`compare2Revenue`와 `compareTail[]`을 컴포넌트에서 누적합(`useMemo`)으로 파생한다 (`dashboard-charts.tsx`의 `buildCumulativeChart`. 표시 구간 `visibleCount`/`compareVisibleCount`/`compare2VisibleCount`는 `dashboard-content.tsx`에서 계산해 넘김)

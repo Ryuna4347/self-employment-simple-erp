@@ -158,8 +158,17 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       }
 
       // 기존 멤버 삭제 후 새로 생성
+      // 삭제된 매장의 멤버는 조회 화면에 보이지 않아 요청에 포함되지 않는다.
+      // 그대로 두어야 매장을 복구했을 때 코스에 다시 나타나므로 지우지 않는다
+      // (요청에 들어 있는 매장은 중복 생성되지 않도록 삭제 여부와 무관하게 교체)
       await tx.storeTemplateMember.deleteMany({
-        where: { templateId: id },
+        where: {
+          templateId: id,
+          OR: [
+            { store: { isDeleted: false } },
+            { storeId: { in: members.map((member) => member.storeId) } },
+          ],
+        },
       })
 
       await tx.storeTemplateMember.createMany({
@@ -175,6 +184,8 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
         where: { id },
         include: {
           members: {
+            // 보존해 둔 삭제 매장 멤버는 응답에서 제외 (GET과 동일)
+            where: { store: { isDeleted: false } },
             orderBy: { order: "asc" },
             include: {
               store: {

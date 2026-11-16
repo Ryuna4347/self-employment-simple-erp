@@ -197,6 +197,8 @@ export function useDeleteStore() {
       queryClient.invalidateQueries({ queryKey: STORES_KEY })
       // 삭제된 매장이 코스에서 사라지므로 캐시 무효화
       queryClient.invalidateQueries({ queryKey: STORE_TEMPLATES_KEY })
+      // 관리자 삭제 매장 목록·대시보드 "제거된 매장"에 바로 반영
+      queryClient.invalidateQueries({ queryKey: ["admin"] })
     },
   })
 }

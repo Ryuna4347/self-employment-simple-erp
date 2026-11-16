@@ -11,6 +11,7 @@
 - 수금 관리: 수금 확인 요청 승인/거부와 수금 이력 조회
 - 비용 관리: 월별 비용 CRUD와 고정비용 관리
 - 공지 관리: 공지 CRUD와 만료일 설정
+- 삭제 매장: 삭제된 매장 목록 조회와 복구
 - 엑셀 내보내기: 월간 리포트 출력
 
 ## 접근 권한
@@ -29,7 +30,8 @@ admin/
 ├── outstanding/
 ├── collections/
 ├── costs/
-└── notices/
+├── notices/
+└── deleted-stores/
 ```
 
 ## 주요 기능
@@ -66,6 +68,11 @@ admin/
 - 만료일 설정
 - 사용자 화면 최신 공지 배너 표시
 
+### 7. 삭제 매장
+- 삭제된 매장 목록 조회 (검색)
+- 복구 버튼 → 재확인 모달 → 복구 (ADMIN 전용)
+- 복구 시 매장 목록·코스에 다시 표시, 대시보드 "제거된 매장"에서 제외
+
 ## 관련 API
 
 - `GET /api/admin/dashboard`
@@ -81,6 +88,8 @@ admin/
 - `PUT/DELETE /api/admin/recurring-costs/[id]`
 - `GET/POST /api/admin/notices`
 - `PUT/DELETE /api/admin/notices/[id]`
+- `GET /api/admin/deleted-stores`
+- `POST /api/admin/deleted-stores/[id]/restore`
 - `POST /api/cron/generate-recurring-costs`
 - `GET /api/notices/latest`
 - `POST /api/admin/export/monthly`
@@ -94,3 +103,4 @@ admin/
 - `/admin/collections`
 - `/admin/costs`
 - `/admin/notices`
+- `/admin/deleted-stores`
