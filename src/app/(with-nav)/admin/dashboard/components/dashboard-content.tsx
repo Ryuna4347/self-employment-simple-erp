@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import {
   DollarSign,
   AlertCircle,
@@ -22,6 +23,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toKSTDateString } from "@/lib/date-utils";
+import { useUser } from "@/components/providers/app-providers";
+import { canWrite } from "@/lib/role-utils";
 import { useDashboard, type DashboardPeriod } from "../hooks/use-dashboard";
 
 // 차트(recharts)는 무거우므로 초기 번들에서 분리한다.
@@ -109,6 +112,9 @@ function shiftMonth(
  */
 export function DashboardContent() {
   const now = new Date();
+  const { role } = useUser();
+  // VIEWER는 삭제 매장 목록을 볼 수만 있다 (복구는 ADMIN)
+  const canRestoreStores = canWrite(role);
   const [period, setPeriod] = useState<DashboardPeriod>("monthly");
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState(now.getMonth() + 1);
@@ -477,15 +483,24 @@ export function DashboardContent() {
                 <h3 className="text-sm font-medium text-gray-900">
                   제거된 매장
                 </h3>
-                {data.deletedStores.length > 5 && (
-                  <button
-                    type="button"
-                    onClick={() => setIsDeletedStoresModalOpen(true)}
+                <div className="flex items-center gap-3">
+                  {data.deletedStores.length > 5 && (
+                    <button
+                      type="button"
+                      onClick={() => setIsDeletedStoresModalOpen(true)}
+                      className="text-xs text-blue-500 hover:text-blue-700 font-medium"
+                    >
+                      더보기
+                    </button>
+                  )}
+                  {/* 복구는 삭제 매장 화면에서 처리 (복구하면 이 목록에서 제외됨) */}
+                  <Link
+                    href="/admin/deleted-stores"
                     className="text-xs text-blue-500 hover:text-blue-700 font-medium"
                   >
-                    더보기
-                  </button>
-                )}
+                    {canRestoreStores ? "복구 관리" : "전체 보기"}
+                  </Link>
+                </div>
               </div>
               <div className="space-y-3">
                 {data.deletedStores.length > 0 ? (

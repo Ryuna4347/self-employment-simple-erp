@@ -48,6 +48,7 @@ src/app/
 │       ├── collections/ # 수금 관리
 │       ├── costs/       # 비용 관리
 │       ├── notices/     # 공지 관리
+│       └── deleted-stores/ # 삭제 매장 복구
 ├── register/            # 회원가입
 ├── api/                 # API 라우트
 ├── maintenance/         # 점검 페이지 (MAINTENANCE_MODE 활성 시 rewrite 대상)
@@ -182,6 +183,9 @@ src/app/api/
     ├── notices/
     │   ├── route.ts                    # GET/POST 공지 목록/생성
     │   └── [id]/route.ts              # PUT/DELETE 공지 수정/삭제
+    ├── deleted-stores/
+    │   ├── route.ts                    # GET 삭제된 매장 목록 (ADMIN/VIEWER)
+    │   └── [id]/restore/route.ts      # POST 매장 복구 (ADMIN)
     └── export/monthly/route.ts         # POST 월간 엑셀 내보내기
 ```
 
@@ -195,7 +199,7 @@ src/app/api/
 | 순회 템플릿 | `/store-templates` | 매장 그룹/코스 관리 |
 | 경비 | `/expenses` | 경비 기록 관리 (미구현) |
 | 프로필 | `/profile` | 비밀번호 변경, 이 기기 설정(주소 탭 동작) |
-| 관리자 | `/admin/*` | 대시보드, 직원관리, 미수금, 수금, 비용, 공지, 엑셀 내보내기 |
+| 관리자 | `/admin/*` | 대시보드, 직원관리, 미수금, 수금, 비용, 공지, 삭제 매장 복구, 엑셀 내보내기 |
 
 ## 데이터 모델 (Prisma)
 
@@ -327,3 +331,4 @@ src/app/api/
 | 2026-10-03 | 매장 코스 담당자 이전 — 코스 수정 모달에 "코스 담당자" 선택 추가(관리자 또는 본인, 현재 담당자·VIEWER·삭제 직원 제외), 이전 시 모달 안 확인 단계에서 코스 내 매장 담당자 함께 이전 여부 선택(기존 코스 담당자 담당·미지정 매장만 변경). PUT `/api/store-templates/[id]`에 `ownerId`·`transferStores`, 응답 `transferredStoreCount` 추가 | api/store-templates, store-templates 모달·클라이언트·훅, hooks/use-users, store-templates AGENTS.md | 직원 간 순회 코스 인수인계 시 코스 재생성과 매장별 담당자 수동 변경을 없애기 위함. 다른 직원 담당 매장을 실수로 가져가지 않도록 이전 범위를 제한 |
 | 2026-11-04 | 대시보드 일별 모드 매출 추이·월 누적 매출 차트에 전전월 라인 추가 (전월 청록 파선 / 전전월 분홍 점선으로 색 구분, 범례 "전전월", 툴팁은 `MM/DD`). 응답 `chart[]`·`compareTail[]`에 `compare2Revenue`·`compare2Label` 추가, 누적 차트 가로축은 세 달 중 가장 긴 달 기준 | dashboard API/훅/컴포넌트, dashboard AGENTS.md | 전월뿐 아니라 전전월 매출 흐름도 같은 차트에서 함께 비교하기 위함 |
 | 2026-11-04 | 매장 카드 헤더에 "방문일" 버튼 추가 (접힌 상태에서도 보임) → 최근 3개월 수금완료(COLLECTED) 방문일 모달 (KST 날짜 중복 제거, 최신순·월별 묶음, "N일 전"). `GET /api/work-records/store-visits`에 선택 파라미터 `months`(1~12, 기본 6)·`status` 추가 (기존 호출 동작 그대로), `useStoreVisits`에 옵션 인자 추가 | api/work-records/store-visits, work-records/hooks/use-store-visits, stores 카드·클라이언트·방문일 모달, stores·work-records AGENTS.md | 근무기록 카드에서만 볼 수 있던 방문 이력을 매장 목록에서 아무 매장이나 바로 확인하기 위함. 펼침 영역에 다 넣으면 카드가 길어져 버튼 + 모달로 분리 |
+| 2026-11-16 | 삭제 매장 복구 — 관리자 "삭제 매장" 화면(`/admin/deleted-stores`) 추가: 삭제된 매장 목록(검색, 같은 이름·주소 활성 매장 경고) + 복구 버튼 → 재확인 모달 → 복구(ADMIN 전용, VIEWER는 조회만). 복구는 `isDeleted`/`deletedAt`만 되돌리며 매장 목록·코스·대시보드 "제거된 매장"에 함께 반영. 코스 수정 시 삭제된 매장의 멤버를 지우지 않고 보존. 대시보드 "제거된 매장" 카드에 "복구 관리" 링크, 매장 삭제 시 `["admin"]` 캐시 무효화 | api/admin/deleted-stores, api/store-templates/[id], admin/deleted-stores, common/bottom-nav, dashboard-content, stores/hooks/use-stores, admin·deleted-stores·stores·store-templates·dashboard AGENTS.md | 실수로 지운 매장을 되살릴 방법이 없어 재등록하면 근무기록·코스 연결이 끊김. 삭제된 사이 코스를 수정하면 멤버가 사라져 복구해도 코스에 돌아오지 않던 문제도 함께 해소 |

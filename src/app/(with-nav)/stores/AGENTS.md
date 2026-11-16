@@ -32,6 +32,7 @@
 ## 비즈니스 규칙
 
 - 매장 삭제 시 soft delete(`isDeleted: true`) 처리합니다. StoreItem과 WorkRecord는 보존합니다.
+- 삭제한 매장은 관리자 "삭제 매장" 화면(`/admin/deleted-stores`)에서 복구할 수 있습니다 (`isDeleted`/`deletedAt`만 되돌림. 상세는 `admin/deleted-stores/AGENTS.md`). 삭제 시 `["admin"]` 캐시도 무효화합니다.
 - 매장 수정 시 연결된 WorkRecord의 스냅샷(`storeNameSnapshot`, `storeAddressSnapshot`)을 동기화합니다.
 - `kakaoPlaceId`는 unique입니다. 매장 POST/PUT은 저장 전에 `ensureKakaoPlaceAvailable`(`src/lib/store-place.ts`)로 확인합니다.
   - 다른 **활성** 매장이 같은 장소에 연결돼 있으면 409 (`이미 등록된 매장입니다 (매장명)`)
