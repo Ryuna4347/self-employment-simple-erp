@@ -4,14 +4,12 @@ import { prisma } from "@/lib/prisma"
 import { requireAdminRead, isErrorResponse } from "@/lib/auth-guard"
 import { apiSuccess, ApiErrors } from "@/lib/api-response"
 import { eachMonthOfInterval, format, getDaysInMonth } from "date-fns"
-import { Prisma } from "@/generated/prisma/client"
 import {
   startOfMonthKST,
   endOfMonthKST,
   toKSTLocal,
-  dateToKSTMidnight,
 } from "@/lib/date-utils"
-import { SALES_AMOUNT_CUTOVER_DATE } from "@/lib/sales-utils"
+import { KST_TZ, salesAmountExpr } from "@/lib/reports/sales-sql"
 
 const querySchema = z.object({
   period: z.enum(["daily", "monthly"]).default("monthly"),
@@ -19,20 +17,7 @@ const querySchema = z.object({
   month: z.coerce.number().int().min(1).max(12).optional(),
 })
 
-// KST 기준 DATE_TRUNC용 타임존 변환식
-// date 컬럼은 timestamp without time zone이므로
-// AT TIME ZONE 'UTC'로 먼저 UTC 해석 → AT TIME ZONE 'Asia/Seoul'로 KST 변환
-const KST_TZ = Prisma.raw("AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Seoul'")
-
-/**
- * 매출 집계 기준 금액 식
- *
- * 기준일(SALES_AMOUNT_CUTOVER_DATE) 이후 기록은 salesAmount(매출 원금),
- * 이전 기록은 salesAmount가 백필되지 않았으므로 amount(기존 방식)를 사용한다.
- * 수금 처리로 amount가 0/이월 이동되어도 기준일 이후 매출은 원래 날짜에 남는다.
- */
-const cutoverDate = dateToKSTMidnight(SALES_AMOUNT_CUTOVER_DATE)
-const salesAmountExpr = Prisma.sql`CASE WHEN wr.date >= ${cutoverDate} THEN ri."salesAmount" ELSE ri.amount END`
+// KST 변환식(KST_TZ)과 매출 금액식(salesAmountExpr)은 분석 API와 공유한다 (src/lib/reports/sales-sql.ts)
 
 /** 기간별 매출 집계 (차트/비교용) */
 async function fetchRevenueByPeriod(

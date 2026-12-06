@@ -43,6 +43,7 @@ src/app/
 │   └── admin/           # 관리자 전용
 │       ├── page.tsx     # 관리자 랜딩 페이지
 │       ├── dashboard/   # 대시보드
+│       ├── analytics/   # 지역·직원 분석 (수도권 지도 → 서울·인천 확대, 직원별 지역, 요일 히트맵)
 │       ├── staff/       # 직원 관리
 │       ├── outstanding/ # 미수금 관리
 │       ├── collections/ # 수금 관리
@@ -97,7 +98,8 @@ src/
 │   │   ├── utils.ts
 │   │   └── types.ts
 │   ├── reports/             # 집계 리포트 빌더
-│   │   └── daily-cash-collection.ts  # 일별 직원 현금 수금 집계
+│   │   ├── daily-cash-collection.ts  # 일별 직원 현금 수금 집계
+│   │   └── sales-sql.ts     # 집계 SQL 공용 조각 (KST 변환식, 매출 금액식. 대시보드·분석 공유, 서버 전용)
 │   ├── get-session.ts       # 서버사이드 세션 조회
 │   ├── get-token.ts         # JWT 토큰 조회
 │   ├── image-compression.ts # 업로드 전 이미지 리사이즈·JPEG 압축
@@ -109,13 +111,15 @@ src/
 │   ├── store-place.ts       # 매장 kakaoPlaceId 중복 확인 (서버 전용)
 │   ├── prisma.ts            # Prisma 클라이언트 싱글톤
 │   ├── preload-on-idle.ts   # 유휴 시간에 지연 로드 청크 미리 받기
+│   ├── region.ts            # 주소 → 서울 자치구/인천 구·군/경기 시·군/기타 시도/미분류 판별 (표기 통일, 2026-07 인천 개편·전남광주 통합 반영)
 │   ├── query-client.ts      # React Query 클라이언트 설정 (staleTime 기본 5초, 4xx 재시도 안 함, 401 전역 처리)
 │   ├── role-utils.ts        # 역할 권한 체크 유틸 (VIEWER 등)
 │   ├── supabase.ts          # Supabase 클라이언트 설정
 │   ├── utils.ts             # 범용 유틸리티
 │   └── validations.ts       # Zod 검증 스키마
 └── types/
-    └── next-auth.d.ts       # NextAuth 타입 확장
+    ├── next-auth.d.ts       # NextAuth 타입 확장
+    └── analytics.ts         # 분석 API 응답 타입 (API·훅 공유)
 ```
 
 ## API 라우트
@@ -165,6 +169,7 @@ src/app/api/
 ├── upload/route.ts                     # POST 파일 업로드 (Supabase)
 └── admin/
     ├── dashboard/route.ts              # GET 대시보드 데이터 (period/year/month, 일별 모드는 전월·전전월 비교 포함)
+    ├── analytics/route.ts              # GET 지역·직원·요일 분석 (period=month|year, year, month, userId. ADMIN/VIEWER)
     ├── staff/
     │   ├── route.ts                    # GET/POST 직원 목록/초대
     │   └── [id]/route.ts              # DELETE 직원 삭제 (soft delete)
@@ -195,7 +200,7 @@ src/app/api/
 | 순회 템플릿 | `/store-templates` | 매장 그룹/코스 관리 |
 | 경비 | `/expenses` | 경비 기록 관리 (미구현) |
 | 프로필 | `/profile` | 비밀번호 변경, 이 기기 설정(주소 탭 동작) |
-| 관리자 | `/admin/*` | 대시보드, 직원관리, 미수금, 수금, 비용, 공지, 엑셀 내보내기 |
+| 관리자 | `/admin/*` | 대시보드, 분석(지역·직원·요일), 직원관리, 미수금, 수금, 비용, 공지, 엑셀 내보내기 |
 
 ## 데이터 모델 (Prisma)
 
@@ -327,3 +332,4 @@ src/app/api/
 | 2026-10-03 | 매장 코스 담당자 이전 — 코스 수정 모달에 "코스 담당자" 선택 추가(관리자 또는 본인, 현재 담당자·VIEWER·삭제 직원 제외), 이전 시 모달 안 확인 단계에서 코스 내 매장 담당자 함께 이전 여부 선택(기존 코스 담당자 담당·미지정 매장만 변경). PUT `/api/store-templates/[id]`에 `ownerId`·`transferStores`, 응답 `transferredStoreCount` 추가 | api/store-templates, store-templates 모달·클라이언트·훅, hooks/use-users, store-templates AGENTS.md | 직원 간 순회 코스 인수인계 시 코스 재생성과 매장별 담당자 수동 변경을 없애기 위함. 다른 직원 담당 매장을 실수로 가져가지 않도록 이전 범위를 제한 |
 | 2026-11-04 | 대시보드 일별 모드 매출 추이·월 누적 매출 차트에 전전월 라인 추가 (전월 청록 파선 / 전전월 분홍 점선으로 색 구분, 범례 "전전월", 툴팁은 `MM/DD`). 응답 `chart[]`·`compareTail[]`에 `compare2Revenue`·`compare2Label` 추가, 누적 차트 가로축은 세 달 중 가장 긴 달 기준 | dashboard API/훅/컴포넌트, dashboard AGENTS.md | 전월뿐 아니라 전전월 매출 흐름도 같은 차트에서 함께 비교하기 위함 |
 | 2026-11-04 | 매장 카드 헤더에 "방문일" 버튼 추가 (접힌 상태에서도 보임) → 최근 3개월 수금완료(COLLECTED) 방문일 모달 (KST 날짜 중복 제거, 최신순·월별 묶음, "N일 전"). `GET /api/work-records/store-visits`에 선택 파라미터 `months`(1~12, 기본 6)·`status` 추가 (기존 호출 동작 그대로), `useStoreVisits`에 옵션 인자 추가 | api/work-records/store-visits, work-records/hooks/use-store-visits, stores 카드·클라이언트·방문일 모달, stores·work-records AGENTS.md | 근무기록 카드에서만 볼 수 있던 방문 이력을 매장 목록에서 아무 매장이나 바로 확인하기 위함. 펼침 영역에 다 넣으면 카드가 길어져 버튼 + 모달로 분리 |
+| 2026-12-06 | 관리자 "분석" 페이지 추가 — 수도권 지도(경기 시·군 + 서울·인천은 전체 합산 한 칸씩 → 누르면 구·군 지도로 확대. 매출·방문·매장 수 단계 구분도, 선택 지역 직원별 방문·상위 매장), 지도 밖 지역 칩(수도권 밖 시도/구·군·시 미분류/판별 실패), 직원별 근무 지역(방문 비중·근무일·매출), 직원×요일 히트맵(KST, 합계/요일 1회당). `GET /api/admin/analytics`(requireAdminRead), 주소 판별 `lib/region.ts`, 매출 SQL 조각을 `lib/reports/sales-sql.ts`로 추출해 대시보드와 공유, 응답 타입 `types/analytics.ts`. 경계는 SGIS 기반 admdongkor 2026-10 데이터(인천 구 개편·전남광주 통합 반영)를 SVG path로 미리 변환(지연 로드, 출처 표기). 마이그레이션 없음 | admin/analytics, api/admin/analytics, api/admin/dashboard, lib/region·reports/sales-sql, types/analytics, common/bottom-nav, analytics·admin AGENTS.md | 지역별 매장·매출과 직원별 근무 지역·요일 패턴을 한 화면에서 보기 위함. 매장이 수도권에 몰려 있어 전국 지도 없이 수도권만 시·군·구 단위로 보여 줌. 직원 기준은 실제 방문자(userId), 판별 실패 주소도 미분류로 집계해 대시보드 총매출과 일치 |
