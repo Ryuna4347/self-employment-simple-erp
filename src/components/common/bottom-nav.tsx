@@ -15,6 +15,7 @@ import {
   Receipt,
   Megaphone,
   ArchiveRestore,
+  Map as MapIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -26,6 +27,7 @@ const NAV_ITEMS = [
 
 const ADMIN_NAV_ITEMS = [
   { href: "/admin/dashboard", label: "대시보드", icon: LayoutDashboard },
+  { href: "/admin/analytics", label: "분석", icon: MapIcon },
   { href: "/admin/staff", label: "직원 관리", icon: Users },
   { href: "/admin/outstanding", label: "미수금 관리", icon: CircleDollarSign },
   { href: "/admin/collections", label: "수금 관리", icon: ClipboardCheck },
