@@ -20,13 +20,7 @@ export async function GET(request: NextRequest) {
   const authHeader = request.headers.get("authorization")
   const cronSecret = process.env.CRON_SECRET
 
-  console.log("[크론 디버그]", {
-    hasCronSecret: !!cronSecret,
-    cronSecretLength: cronSecret?.length,
-    authHeader: authHeader?.substring(0, 20) + "...",
-    match: authHeader === `Bearer ${cronSecret}`,
-  })
-
+  // 주의: authHeader 를 로그로 남기지 말 것 (CRON_SECRET 일부가 로그에 노출됨)
   if (!cronSecret || authHeader !== `Bearer ${cronSecret}`) {
     return ApiErrors.unauthorized("유효하지 않은 크론 인증입니다")
   }
