@@ -166,6 +166,42 @@ export function useStoreTemplatesInfinite(userId?: string, search?: string) {
   })
 }
 
+// 코스 챙길 물품 타입 (GET /api/store-templates/[id]/items)
+export interface StoreTemplateItemsStore {
+  storeId: string
+  name: string
+  address: string
+  items: { id: string; name: string; quantity: number }[]
+}
+
+export interface StoreTemplateItems {
+  templateId: string
+  templateName: string
+  stores: StoreTemplateItemsStore[] // 코스 방문 순서
+}
+
+interface StoreTemplateItemsResponse {
+  data: StoreTemplateItems
+}
+
+/**
+ * 코스 챙길 물품 조회 훅 (코스 매장 순서대로 매장별 기본 품목)
+ * @param id - 코스 ID (null이면 조회하지 않음)
+ * @param enabled - 모달이 열려 있을 때만 조회
+ */
+export function useStoreTemplateItems(id: string | null, enabled: boolean) {
+  return useQuery({
+    queryKey: [...STORE_TEMPLATES_KEY, "items", id],
+    queryFn: async () => {
+      const response = await apiClient<StoreTemplateItemsResponse>(
+        `/api/store-templates/${id}/items`
+      )
+      return response.data
+    },
+    enabled: enabled && !!id,
+  })
+}
+
 /**
  * 코스 생성 훅
  */

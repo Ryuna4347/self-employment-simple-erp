@@ -30,6 +30,13 @@ const StoreTemplateModal = dynamic(
   { ssr: false }
 )
 
+// 챙길 물품 모달 (코스 카드 버튼으로 열 때만 필요)
+const loadStoreTemplateItemsModal = () => import("./store-template-items-modal")
+const StoreTemplateItemsModal = dynamic(
+  () => loadStoreTemplateItemsModal().then((m) => m.StoreTemplateItemsModal),
+  { ssr: false }
+)
+
 interface StoreTemplatesClientProps {
   userId: string
   userRole: Role
@@ -44,6 +51,9 @@ export function StoreTemplatesClient({ userId, userRole }: StoreTemplatesClientP
   const [selectedUserId, setSelectedUserId] = useState<string>(userId)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingTemplate, setEditingTemplate] = useState<StoreTemplate | null>(null)
+  const [isItemsOpen, setIsItemsOpen] = useState(false)
+  // 닫히는 애니메이션 동안 내용이 유지되도록 닫아도 비우지 않는다
+  const [itemsTemplate, setItemsTemplate] = useState<StoreTemplate | null>(null)
 
   const isAdmin = userRole === "ADMIN"
   const writable = canWrite(userRole)
@@ -69,11 +79,16 @@ export function StoreTemplatesClient({ userId, userRole }: StoreTemplatesClientP
   )
 
   // 목록을 그린 뒤 유휴 시간에 모달 청크를 미리 받아 첫 오픈 지연을 없앤다
-  const shouldPreloadModal = writable && !isLoading
+  // (챙길 물품 모달은 모든 역할이 쓰므로 항상 미리 받는다)
+  const shouldPreloadModal = !isLoading
   useEffect(() => {
     if (!shouldPreloadModal) return
-    return preloadOnIdle([loadStoreTemplateModal])
-  }, [shouldPreloadModal])
+    return preloadOnIdle(
+      writable
+        ? [loadStoreTemplateModal, loadStoreTemplateItemsModal]
+        : [loadStoreTemplateItemsModal]
+    )
+  }, [shouldPreloadModal, writable])
 
   // 무한 스크롤 트리거
   const loadMoreRef = useRef<HTMLDivElement>(null)
@@ -110,6 +125,12 @@ export function StoreTemplatesClient({ userId, userRole }: StoreTemplatesClientP
     setEditingTemplate(template)
     setIsModalOpen(true)
   }
+
+  // 챙길 물품 버튼 핸들러 (카드 memo 유지를 위해 참조 고정)
+  const handleShowItems = useCallback((template: StoreTemplate) => {
+    setItemsTemplate(template)
+    setIsItemsOpen(true)
+  }, [])
 
   // 코스 삭제 핸들러
   const handleDeleteTemplate = (id: string) => {
@@ -214,6 +235,7 @@ export function StoreTemplatesClient({ userId, userRole }: StoreTemplatesClientP
                   : undefined
               }
               onDelete={writable ? handleDeleteTemplate : undefined}
+              onShowItems={handleShowItems}
               isAdmin={isAdmin}
               isDeleting={deletingId === template.id}
             />
@@ -244,6 +266,15 @@ export function StoreTemplatesClient({ userId, userRole }: StoreTemplatesClientP
           <Plus className="size-6" />
         </button>
       )}
+
+      {/* 챙길 물품 모달 (처음 열 때 마운트) */}
+      <MountOnFirstOpen open={isItemsOpen}>
+        <StoreTemplateItemsModal
+          open={isItemsOpen}
+          onOpenChange={setIsItemsOpen}
+          template={itemsTemplate}
+        />
+      </MountOnFirstOpen>
 
       {/* 코스 추가/수정 모달 (처음 열 때 마운트) */}
       {writable && (

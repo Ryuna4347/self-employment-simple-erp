@@ -143,7 +143,8 @@ src/app/api/
 │   ├── route.ts                        # GET/POST 템플릿 목록/생성
 │   └── [id]/
 │       ├── route.ts                    # GET/PUT/DELETE 템플릿 CRUD
-│       └── apply/route.ts             # POST 템플릿 적용 (일괄 생성)
+│       ├── apply/route.ts             # POST 템플릿 적용 (일괄 생성)
+│       └── items/route.ts             # GET 챙길 물품 (코스 순서대로 매장별 기본 품목)
 ├── work-records/
 │   ├── route.ts                        # GET/POST 근무기록 목록/생성
 │   ├── [id]/
@@ -207,7 +208,7 @@ src/app/api/
 | 인증 | `/`, `/register` | 로그인, 회원가입 |
 | 매장 | `/stores` | 매장 정보 관리 |
 | 근무기록 | `/work-records` | 방문 기록, 거래 내역, 수금 요청, 일일 비용 |
-| 순회 템플릿 | `/store-templates` | 매장 그룹/코스 관리 |
+| 순회 템플릿 | `/store-templates` | 매장 그룹/코스 관리, 코스별 챙길 물품 |
 | 경비 | `/expenses` | 경비 기록 관리 (미구현) |
 | 프로필 | `/profile` | 비밀번호 변경, 이 기기 설정(주소 탭 동작) |
 | 관리자 | `/admin/*` | 대시보드, 분석(지역·직원·요일·매장 삭제 추이), 직원관리, 미수금, 수금, 비용, 공지, 삭제 매장 복구, 엑셀 내보내기 |
@@ -350,3 +351,4 @@ src/app/api/
 | 2026-12-21 | 코스 삭제를 soft delete로 전환 — `StoreTemplate`에 `isDeleted`·`deletedAt`·`deletedById`(삭제자, User FK SetNull) 추가, DELETE는 플래그·삭제자만 기록하고 멤버 보존(이미 삭제된 코스는 404). 목록·상세·수정·적용·매장 등록 시 코스 추가에서 삭제 코스 제외(404). 복구 API `GET /api/admin/deleted-store-templates`(ADMIN/VIEWER)·`POST .../[id]/restore`(ADMIN) 추가(화면 미구현). 삭제 매장 화면의 코스 수는 삭제되지 않은 코스만 집계. 수정·매장 등록 시 코스 추가는 트랜잭션 안에서 삭제 여부 재확인(동시 삭제 시 롤백 404), 코스 삭제 시 `["admin"]` 캐시도 무효화. 마이그레이션 `20261221000000_add_store_template_soft_delete` | prisma, api/store-templates, api/stores, api/admin/deleted-store-templates·deleted-stores, store-templates 훅, store-templates·admin·deleted-stores AGENTS.md | 관리자가 실수로 코스를 지우면 되살릴 방법도, 누가 지웠는지 알 방법도 없었음. 매장과 같은 soft delete로 데이터를 보존하고 삭제자를 기록 |
 | 2026-12-21 | 매장 삭제 사유·이력 — 삭제 시 사유 선택 모달(폐업/매장사유/양도/기타, 기타는 직접 입력 1~200자) 추가. 삭제 이력 테이블 `StoreDeletionLog` 신설(삭제마다 1줄, 복구 시 `restoredAt`만 채움, 현재 삭제 매장은 마이그레이션에서 사유 없음으로 백필). `DELETE /api/stores/[id]` body `{ reason, detail? }` 필수. 삭제 매장 화면에 사유·삭제자·"삭제 N회"·지난 이력. 관리자 분석에 "매장 삭제 추이"(사유별 월별 누적 막대 12개월, 복구 포함/제외, 이번 vs 전월/전년 사유별 증감, 이번 기간 삭제 목록) + `GET /api/admin/analytics/store-deletions` | prisma(StoreDeletionLog, StoreDeletionReason), api/stores/[id], api/admin/deleted-stores, api/admin/analytics/store-deletions, lib/store-deletion, types/analytics, stores 삭제 모달·카드·훅, admin/deleted-stores, admin/analytics, stores·deleted-stores·analytics AGENTS.md | 매장이 왜 빠지는지(폐업·양도 등) 기록이 없어 거래처 감소 원인을 볼 수 없었음. Store 필드만으로는 삭제 → 복구 → 재삭제 시 이전 기록이 덮어써져 이력 테이블로 분리 |
 | 2026-12-21 | 분석 "매장 삭제 추이"를 차트 중심으로 축소 — 화면에는 한 줄 요약 + 사유별 누적 막대(마우스 올림·탭 툴팁)만 두고, 요약 카드·사유별 증감 표·삭제 매장 목록은 "자세히 보기" 상세 모달(지연 로드, "삭제 매장 관리" 링크)로 이동. 복구 포함/제외 토글은 차트·모달 공유 | admin/analytics 컴포넌트(store-deletion-section·detail-modal·shared), analytics AGENTS.md | 분석 페이지가 길어 삭제 추이는 흐름만 보고, 세부 내용은 필요할 때 열어 보도록 |
+| 2026-12-21 | 코스 카드 헤더에 "챙길 물품" 버튼 추가 → 코스 매장 순서대로 매장별 기본 품목(품목명 × 수량) 모달 (금액 숨김, 품목 없는 매장도 흐리게 유지, 조회 전용). `GET /api/store-templates/[id]/items`(requireAuth, 삭제 매장 제외), `useStoreTemplateItems` 훅, 모달 지연 로드. 마이그레이션 없음 | api/store-templates/[id]/items, store-templates 카드·클라이언트·훅·챙길 물품 모달, store-templates AGENTS.md | 순회 출발 전 코스에 필요한 매트·걸레 등을 매장별로 매장 화면을 하나씩 열지 않고 한 번에 확인하기 위함 |
