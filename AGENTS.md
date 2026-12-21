@@ -105,6 +105,7 @@ src/
 │   ├── get-token.ts         # JWT 토큰 조회
 │   ├── image-compression.ts # 업로드 전 이미지 리사이즈·JPEG 압축
 │   ├── invite.ts            # 초대 코드 유틸
+│   ├── ai-crawlers.ts       # AI 크롤러/에이전트 User-Agent 목록·판별 (robots.ts·미들웨어 공유)
 │   ├── korean-to-english.ts # 한글 입력 처리
 │   ├── map-links.ts         # 주소 → 지도 앱(카카오맵/네이버지도/티맵) 연동 URL, 주소 복사
 │   ├── postcode.ts          # Kakao 우편번호 서비스 스크립트 로더, 선택 주소 추출
@@ -259,6 +260,7 @@ src/app/api/
 ## 운영 모드
 
 - **점검 모드**: `MAINTENANCE_MODE=true|1|on` 환경변수로 토글. 미들웨어가 모든 페이지는 `/maintenance` 로 rewrite, 모든 API(`/api/auth`, `/api/cron` 포함)는 503 JSON 응답으로 차단한다. 해제는 변수 제거 또는 `false`.
+- **검색·AI 수집 금지**: `app/robots.ts`(전체 Disallow + AI 봇 명시), 루트 메타 `robots`(noindex 등), `next.config.ts` 전 경로 `X-Robots-Tag` 헤더, 미들웨어에서 AI 봇 User-Agent(`lib/ai-crawlers.ts`)는 403. `/robots.txt`는 인증·점검 모드와 무관하게 통과. 새 AI 봇은 `lib/ai-crawlers.ts`에 추가. UA를 위장하는 봇은 막지 못하므로 필요하면 Vercel Firewall의 AI Bots 관리 규칙을 함께 켠다.
 
 ## 규칙
 
@@ -338,3 +340,4 @@ src/app/api/
 | 2026-11-04 | 매장 카드 헤더에 "방문일" 버튼 추가 (접힌 상태에서도 보임) → 최근 3개월 수금완료(COLLECTED) 방문일 모달 (KST 날짜 중복 제거, 최신순·월별 묶음, "N일 전"). `GET /api/work-records/store-visits`에 선택 파라미터 `months`(1~12, 기본 6)·`status` 추가 (기존 호출 동작 그대로), `useStoreVisits`에 옵션 인자 추가 | api/work-records/store-visits, work-records/hooks/use-store-visits, stores 카드·클라이언트·방문일 모달, stores·work-records AGENTS.md | 근무기록 카드에서만 볼 수 있던 방문 이력을 매장 목록에서 아무 매장이나 바로 확인하기 위함. 펼침 영역에 다 넣으면 카드가 길어져 버튼 + 모달로 분리 |
 | 2026-11-16 | 삭제 매장 복구 — 관리자 "삭제 매장" 화면(`/admin/deleted-stores`) 추가: 삭제된 매장 목록(검색, 같은 이름·주소 활성 매장 경고) + 복구 버튼 → 재확인 모달 → 복구(ADMIN 전용, VIEWER는 조회만). 복구는 `isDeleted`/`deletedAt`만 되돌리며 매장 목록·코스·대시보드 "제거된 매장"에 함께 반영. 코스 수정 시 삭제된 매장의 멤버를 지우지 않고 보존. 대시보드 "제거된 매장" 카드에 "복구 관리" 링크, 매장 삭제 시 `["admin"]` 캐시 무효화 | api/admin/deleted-stores, api/store-templates/[id], admin/deleted-stores, common/bottom-nav, dashboard-content, stores/hooks/use-stores, admin·deleted-stores·stores·store-templates·dashboard AGENTS.md | 실수로 지운 매장을 되살릴 방법이 없어 재등록하면 근무기록·코스 연결이 끊김. 삭제된 사이 코스를 수정하면 멤버가 사라져 복구해도 코스에 돌아오지 않던 문제도 함께 해소 |
 | 2026-12-06 | 관리자 "분석" 페이지 추가 — 수도권 지도(경기 시·군 + 서울·인천은 전체 합산 한 칸씩 → 누르면 구·군 지도로 확대. 매출·방문·매장 수 단계 구분도, 선택 지역 직원별 방문·상위 매장), 지도 밖 지역 칩(수도권 밖 시도/구·군·시 미분류/판별 실패), 직원별 근무 지역(방문 비중·근무일·매출), 직원×요일 히트맵(KST, 합계/요일 1회당). `GET /api/admin/analytics`(requireAdminRead), 주소 판별 `lib/region.ts`, 매출 SQL 조각을 `lib/reports/sales-sql.ts`로 추출해 대시보드와 공유, 응답 타입 `types/analytics.ts`. 경계는 SGIS 기반 admdongkor 2026-10 데이터(인천 구 개편·전남광주 통합 반영)를 SVG path로 미리 변환(지연 로드, 출처 표기). 마이그레이션 없음 | admin/analytics, api/admin/analytics, api/admin/dashboard, lib/region·reports/sales-sql, types/analytics, common/bottom-nav, analytics·admin AGENTS.md | 지역별 매장·매출과 직원별 근무 지역·요일 패턴을 한 화면에서 보기 위함. 매장이 수도권에 몰려 있어 전국 지도 없이 수도권만 시·군·구 단위로 보여 줌. 직원 기준은 실제 방문자(userId), 판별 실패 주소도 미분류로 집계해 대시보드 총매출과 일치 |
+| 2026-12-21 | 검색·AI 수집 금지 — `robots.ts`(전체 Disallow + AI 크롤러/에이전트 명시), 루트 메타 robots noindex·noarchive 등, 전 경로 `X-Robots-Tag` 헤더, 미들웨어 AI 봇 User-Agent 403(`lib/ai-crawlers.ts`, `/robots.txt`는 인증·점검 모드 우회). 소스 보호: `productionBrowserSourceMaps: false` 명시, `poweredByHeader: false` | app/robots, app/layout, middleware, next.config, lib/ai-crawlers, AGENTS.md | 사내 ERP 화면·데이터가 검색 색인이나 AI 학습·요약에 수집되지 않도록. robots.txt는 권고라 무시하는 봇을 위해 UA 차단을 함께 둠 |

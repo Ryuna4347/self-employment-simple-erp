@@ -1,6 +1,7 @@
 import NextAuth from "next-auth"
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server"
 import { authConfig } from "./auth.config"
+import { isAiBotUserAgent } from "./lib/ai-crawlers"
 
 // =============================================================================
 // 미들웨어 (Auth + 점검 모드)
@@ -22,7 +23,8 @@ const MAINTENANCE_PATH = "/maintenance"
 // 정상 모드에서 NextAuth 인증을 적용하지 않을 경로.
 // (점검 모드에서는 이 목록과 무관하게 모두 차단된다.)
 const AUTH_BYPASS_PREFIXES = ["/api/auth", "/api/register", "/api/cron"] as const
-const AUTH_BYPASS_PATHS = new Set<string>(["/register", MAINTENANCE_PATH])
+const ROBOTS_PATH = "/robots.txt"
+const AUTH_BYPASS_PATHS = new Set<string>(["/register", MAINTENANCE_PATH, ROBOTS_PATH])
 
 function isMaintenanceMode(): boolean {
   const flag = process.env.MAINTENANCE_MODE?.toLowerCase()
@@ -32,8 +34,8 @@ function isMaintenanceMode(): boolean {
 function maintenanceResponse(request: NextRequest): NextResponse {
   const { pathname } = request.nextUrl
 
-  // 점검 페이지 자체는 통과시켜 실제로 렌더링한다.
-  if (pathname === MAINTENANCE_PATH) {
+  // 점검 페이지 자체는 통과시켜 실제로 렌더링한다. (robots.txt 도 점검 중 크롤러 차단 정책 유지를 위해 통과)
+  if (pathname === MAINTENANCE_PATH || pathname === ROBOTS_PATH) {
     return NextResponse.next()
   }
 
@@ -57,7 +59,7 @@ function maintenanceResponse(request: NextRequest): NextResponse {
   url.search = ""
   return NextResponse.rewrite(url, {
     headers: {
-      "X-Robots-Tag": "noindex",
+      "X-Robots-Tag": "noindex, nofollow, noarchive, nosnippet, noimageindex",
       "Retry-After": "3600",
     },
   })
@@ -75,6 +77,17 @@ export default function middleware(
   request: NextRequest,
   event: NextFetchEvent
 ) {
+  // AI 크롤러/에이전트 차단 — robots.txt 를 무시하는 봇 대비 (robots.txt 자체는 읽을 수 있게 통과)
+  if (
+    request.nextUrl.pathname !== ROBOTS_PATH &&
+    isAiBotUserAgent(request.headers.get("user-agent"))
+  ) {
+    return new NextResponse("Forbidden", {
+      status: 403,
+      headers: { "X-Robots-Tag": "noindex, nofollow, noarchive" },
+    })
+  }
+
   if (isMaintenanceMode()) {
     return maintenanceResponse(request)
   }
