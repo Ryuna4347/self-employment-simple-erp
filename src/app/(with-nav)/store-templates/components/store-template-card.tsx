@@ -1,7 +1,7 @@
 "use client"
 
-import React, { useState } from "react"
-import { MapPin, ChevronDown, Pencil, Trash2, Loader2 } from "lucide-react"
+import React, { useCallback, useState } from "react"
+import { MapPin, ChevronDown, Pencil, Trash2, Loader2, Package } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import type { StoreTemplate } from "../hooks/use-store-templates"
@@ -10,6 +10,7 @@ interface StoreTemplateCardProps {
   template: StoreTemplate
   onEdit?: (template: StoreTemplate) => void
   onDelete?: (id: string) => void
+  onShowItems?: (template: StoreTemplate) => void
   isAdmin: boolean
   isDeleting?: boolean
 }
@@ -20,6 +21,7 @@ interface StoreTemplateCardProps {
  * 축약 모드 (기본):
  * - 코스명 + 매장 수 배지
  * - 설명
+ * - 챙길 물품 버튼 (펼치지 않아도 보임)
  *
  * 상세 모드 (클릭 시 확장):
  * - 매장 목록 (방문 순서)
@@ -29,10 +31,32 @@ export const StoreTemplateCard = React.memo(function StoreTemplateCard({
   template,
   onEdit,
   onDelete,
+  onShowItems,
   isAdmin,
   isDeleting,
 }: StoreTemplateCardProps) {
   const [isExpanded, setIsExpanded] = useState(false)
+
+  const toggleExpand = useCallback(() => {
+    setIsExpanded((v) => !v)
+  }, [])
+
+  // 헤더 안에 버튼이 있어 <button> 중첩을 피하려고 div[role=button]으로 토글한다
+  const handleToggleKeyDown = useCallback(
+    (e: React.KeyboardEvent<HTMLDivElement>) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault()
+        toggleExpand()
+      }
+    },
+    [toggleExpand],
+  )
+
+  const handleShowItems = (e: React.MouseEvent) => {
+    // 카드 펼침 토글로 전파되지 않도록 차단
+    e.stopPropagation()
+    onShowItems?.(template)
+  }
 
   const handleEdit = (e: React.MouseEvent) => {
     e.stopPropagation()
@@ -54,9 +78,13 @@ export const StoreTemplateCard = React.memo(function StoreTemplateCard({
       )}
     >
       {/* 축약 모드 - 클릭 가능 영역 */}
-      <button
-        onClick={() => setIsExpanded(!isExpanded)}
-        className="w-full text-left focus:outline-none p-4"
+      <div
+        role="button"
+        tabIndex={0}
+        aria-expanded={isExpanded}
+        onClick={toggleExpand}
+        onKeyDown={handleToggleKeyDown}
+        className="w-full text-left focus:outline-none p-4 cursor-pointer"
       >
         <div className="flex items-start justify-between gap-3">
           {/* 좌측: 코스 정보 */}
@@ -76,15 +104,31 @@ export const StoreTemplateCard = React.memo(function StoreTemplateCard({
             )}
           </div>
 
-          {/* 우측: 확장 아이콘 */}
-          <ChevronDown
-            className={cn(
-              "size-5 text-gray-400 transition-transform duration-300 flex-shrink-0",
-              isExpanded && "rotate-180"
+          {/* 우측: 챙길 물품 버튼 + 확장 아이콘 */}
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            {onShowItems && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-xs has-[>svg]:px-2"
+                aria-label={`${template.name} 챙길 물품 보기`}
+                onClick={handleShowItems}
+                onKeyDown={(e) => e.stopPropagation()}
+              >
+                <Package className="size-3.5" />
+                챙길 물품
+              </Button>
             )}
-          />
+            <ChevronDown
+              className={cn(
+                "size-5 text-gray-400 transition-transform duration-300 flex-shrink-0",
+                isExpanded && "rotate-180"
+              )}
+            />
+          </div>
         </div>
-      </button>
+      </div>
 
       {/* 상세 모드 - 확장 영역 (grid-rows 애니메이션) */}
       <div

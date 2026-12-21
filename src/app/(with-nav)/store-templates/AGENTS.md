@@ -8,6 +8,7 @@
 - 매장 그룹 템플릿 CRUD
 - 방문 순서 관리
 - 근무기록 일괄 생성
+- 코스 챙길 물품 보기 (매장 순서대로 기본 품목)
 
 ---
 
@@ -53,6 +54,13 @@
 - 동일 날짜 + 동일 매장 중복 레코드 건너뛰기
 - 생성된 WorkRecord의 `sortOrder`에 멤버 `order` 값 반영
 
+### 챙길 물품
+- 코스 카드 헤더의 "챙길 물품" 버튼(펼치지 않아도 보임) → 모달 (`store-template-items-modal.tsx`, 모바일 풀스크린)
+- 코스 매장 방문 순서(`order`)대로 매장별 기본 품목(StoreItem) `품목명 × 수량` 표시. 번호는 카드와 같이 표시 순서 기준
+- 금액(`amount`)은 표시·응답하지 않음. 품목 없는 매장도 순서 유지를 위해 흐리게 표시, 전체가 비면 빈 상태 안내
+- 조회 전용 (체크·합계 없음). 모든 역할 사용 가능(VIEWER 포함), 삭제된 매장은 제외
+- 모달은 지연 로드(`next/dynamic` + `MountOnFirstOpen` + `preloadOnIdle`), 조회는 열려 있을 때만(`useStoreTemplateItems(id, open)`)
+
 ### 유저 필터
 - 코스 목록에서 생성자 기준 필터링 가능
 - 공통 `UserFilter` 컴포넌트 사용 (`src/components/common/user-filter.tsx`)
@@ -68,6 +76,7 @@ store-templates/
 │   ├── store-templates-client.tsx  # 메인 클라이언트 컴포넌트
 │   ├── store-template-card.tsx     # 템플릿 카드
 │   ├── store-template-modal.tsx    # 템플릿 추가/수정 모달
+│   ├── store-template-items-modal.tsx # 챙길 물품 모달 (매장 순서대로 기본 품목)
 │   └── index.ts
 └── hooks/
     └── use-store-templates.ts      # 템플릿 CRUD
@@ -80,6 +89,7 @@ store-templates/
 - `GET/POST /api/store-templates` - 템플릿 목록/생성
 - `GET/PUT/DELETE /api/store-templates/[id]` - 템플릿 CRUD
 - `POST /api/store-templates/[id]/apply` - 템플릿 적용 (일괄 생성)
+- `GET /api/store-templates/[id]/items` - 챙길 물품 (`{ templateId, templateName, stores: [{ storeId, name, address, items: [{ id, name, quantity }] }] }`, 코스 순서)
 
 ---
 

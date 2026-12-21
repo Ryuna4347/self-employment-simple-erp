@@ -142,7 +142,8 @@ src/app/api/
 │   ├── route.ts                        # GET/POST 템플릿 목록/생성
 │   └── [id]/
 │       ├── route.ts                    # GET/PUT/DELETE 템플릿 CRUD
-│       └── apply/route.ts             # POST 템플릿 적용 (일괄 생성)
+│       ├── apply/route.ts             # POST 템플릿 적용 (일괄 생성)
+│       └── items/route.ts             # GET 챙길 물품 (코스 순서대로 매장별 기본 품목)
 ├── work-records/
 │   ├── route.ts                        # GET/POST 근무기록 목록/생성
 │   ├── [id]/
@@ -201,7 +202,7 @@ src/app/api/
 | 인증 | `/`, `/register` | 로그인, 회원가입 |
 | 매장 | `/stores` | 매장 정보 관리 |
 | 근무기록 | `/work-records` | 방문 기록, 거래 내역, 수금 요청, 일일 비용 |
-| 순회 템플릿 | `/store-templates` | 매장 그룹/코스 관리 |
+| 순회 템플릿 | `/store-templates` | 매장 그룹/코스 관리, 코스별 챙길 물품 |
 | 경비 | `/expenses` | 경비 기록 관리 (미구현) |
 | 프로필 | `/profile` | 비밀번호 변경, 이 기기 설정(주소 탭 동작) |
 | 관리자 | `/admin/*` | 대시보드, 분석(지역·직원·요일), 직원관리, 미수금, 수금, 비용, 공지, 삭제 매장 복구, 엑셀 내보내기 |
@@ -338,3 +339,4 @@ src/app/api/
 | 2026-11-04 | 매장 카드 헤더에 "방문일" 버튼 추가 (접힌 상태에서도 보임) → 최근 3개월 수금완료(COLLECTED) 방문일 모달 (KST 날짜 중복 제거, 최신순·월별 묶음, "N일 전"). `GET /api/work-records/store-visits`에 선택 파라미터 `months`(1~12, 기본 6)·`status` 추가 (기존 호출 동작 그대로), `useStoreVisits`에 옵션 인자 추가 | api/work-records/store-visits, work-records/hooks/use-store-visits, stores 카드·클라이언트·방문일 모달, stores·work-records AGENTS.md | 근무기록 카드에서만 볼 수 있던 방문 이력을 매장 목록에서 아무 매장이나 바로 확인하기 위함. 펼침 영역에 다 넣으면 카드가 길어져 버튼 + 모달로 분리 |
 | 2026-11-16 | 삭제 매장 복구 — 관리자 "삭제 매장" 화면(`/admin/deleted-stores`) 추가: 삭제된 매장 목록(검색, 같은 이름·주소 활성 매장 경고) + 복구 버튼 → 재확인 모달 → 복구(ADMIN 전용, VIEWER는 조회만). 복구는 `isDeleted`/`deletedAt`만 되돌리며 매장 목록·코스·대시보드 "제거된 매장"에 함께 반영. 코스 수정 시 삭제된 매장의 멤버를 지우지 않고 보존. 대시보드 "제거된 매장" 카드에 "복구 관리" 링크, 매장 삭제 시 `["admin"]` 캐시 무효화 | api/admin/deleted-stores, api/store-templates/[id], admin/deleted-stores, common/bottom-nav, dashboard-content, stores/hooks/use-stores, admin·deleted-stores·stores·store-templates·dashboard AGENTS.md | 실수로 지운 매장을 되살릴 방법이 없어 재등록하면 근무기록·코스 연결이 끊김. 삭제된 사이 코스를 수정하면 멤버가 사라져 복구해도 코스에 돌아오지 않던 문제도 함께 해소 |
 | 2026-12-06 | 관리자 "분석" 페이지 추가 — 수도권 지도(경기 시·군 + 서울·인천은 전체 합산 한 칸씩 → 누르면 구·군 지도로 확대. 매출·방문·매장 수 단계 구분도, 선택 지역 직원별 방문·상위 매장), 지도 밖 지역 칩(수도권 밖 시도/구·군·시 미분류/판별 실패), 직원별 근무 지역(방문 비중·근무일·매출), 직원×요일 히트맵(KST, 합계/요일 1회당). `GET /api/admin/analytics`(requireAdminRead), 주소 판별 `lib/region.ts`, 매출 SQL 조각을 `lib/reports/sales-sql.ts`로 추출해 대시보드와 공유, 응답 타입 `types/analytics.ts`. 경계는 SGIS 기반 admdongkor 2026-10 데이터(인천 구 개편·전남광주 통합 반영)를 SVG path로 미리 변환(지연 로드, 출처 표기). 마이그레이션 없음 | admin/analytics, api/admin/analytics, api/admin/dashboard, lib/region·reports/sales-sql, types/analytics, common/bottom-nav, analytics·admin AGENTS.md | 지역별 매장·매출과 직원별 근무 지역·요일 패턴을 한 화면에서 보기 위함. 매장이 수도권에 몰려 있어 전국 지도 없이 수도권만 시·군·구 단위로 보여 줌. 직원 기준은 실제 방문자(userId), 판별 실패 주소도 미분류로 집계해 대시보드 총매출과 일치 |
+| 2026-12-21 | 코스 카드 헤더에 "챙길 물품" 버튼 추가 → 코스 매장 순서대로 매장별 기본 품목(품목명 × 수량) 모달 (금액 숨김, 품목 없는 매장도 흐리게 유지, 조회 전용). `GET /api/store-templates/[id]/items`(requireAuth, 삭제 매장 제외), `useStoreTemplateItems` 훅, 모달 지연 로드. 마이그레이션 없음 | api/store-templates/[id]/items, store-templates 카드·클라이언트·훅·챙길 물품 모달, store-templates AGENTS.md | 순회 출발 전 코스에 필요한 매트·걸레 등을 매장별로 매장 화면을 하나씩 열지 않고 한 번에 확인하기 위함 |
