@@ -31,7 +31,13 @@ export async function GET() {
         PaymentType: true,
         deletedAt: true,
         assignedUser: { select: { id: true, name: true } },
-        _count: { select: { workRecords: true, templateMembers: true } },
+        _count: {
+          select: {
+            workRecords: true,
+            // 삭제된 코스의 멤버는 복구해도 보이지 않으므로 제외
+            templateMembers: { where: { template: { isDeleted: false } } },
+          },
+        },
       },
       // deletedAt 도입 전에 삭제된 매장(null)은 맨 뒤로
       orderBy: [{ deletedAt: { sort: "desc", nulls: "last" } }, { name: "asc" }],

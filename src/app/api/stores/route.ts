@@ -137,8 +137,9 @@ export async function POST(request: NextRequest) {
     const { items, templateId, assignedUserId, ...storeData } = parseResult.data
 
     if (templateId) {
+      // 소프트 삭제된 코스에는 매장을 추가하지 않음
       const template = await prisma.storeTemplate.findUnique({
-        where: { id: templateId },
+        where: { id: templateId, isDeleted: false },
         select: { userId: true },
       })
       if (!template) {

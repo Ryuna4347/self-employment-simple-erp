@@ -37,7 +37,8 @@ export async function POST(
       select: {
         id: true,
         name: true,
-        _count: { select: { templateMembers: true } },
+        // 삭제된 코스의 멤버는 복구해도 보이지 않으므로 제외
+        _count: { select: { templateMembers: { where: { template: { isDeleted: false } } } } },
       },
     })
 
