@@ -26,6 +26,9 @@ interface RouteParams {
   params: Promise<{ id: string }>
 }
 
+/** 수정 트랜잭션 도중 코스가 삭제된 경우 (트랜잭션 롤백 후 404) */
+class TemplateDeletedError extends Error {}
+
 /**
  * GET /api/store-templates/[id]
  * 코스 상세 조회
@@ -37,8 +40,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
   const { id } = await params
 
   try {
+    // 소프트 삭제된 코스는 없는 코스로 취급
     const template = await prisma.storeTemplate.findUnique({
-      where: { id },
+      where: { id, isDeleted: false },
       include: {
         members: {
           where: { store: { isDeleted: false } },
@@ -86,9 +90,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
   const { id } = await params
 
   try {
-    // 기존 코스 확인
+    // 기존 코스 확인 (소프트 삭제된 코스는 수정·이전 불가)
     const existingTemplate = await prisma.storeTemplate.findUnique({
-      where: { id },
+      where: { id, isDeleted: false },
     })
 
     if (!existingTemplate) {
@@ -139,10 +143,15 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     let transferredStoreCount = 0
     const template = await prisma.$transaction(async (tx) => {
       // 코스 정보 수정 (이전 시 담당자 변경 포함)
-      await tx.storeTemplate.update({
-        where: { id },
+      // 트랜잭션 밖 확인 이후 관리자가 삭제했을 수 있으므로 삭제 여부를 조건에 넣는다.
+      // 이 갱신이 행 잠금을 잡으므로 이후 멤버 교체가 끝날 때까지 동시 삭제는 대기한다
+      const updated = await tx.storeTemplate.updateMany({
+        where: { id, isDeleted: false },
         data: { name, description, ...(newOwnerId && { userId: newOwnerId }) },
       })
+      if (updated.count === 0) {
+        throw new TemplateDeletedError()
+      }
 
       // 매장 담당자 함께 이전: 기존 코스 담당자 담당이거나 미지정인 활성 매장만 변경
       if (newOwnerId && transferStores && members.length > 0) {
@@ -208,6 +217,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       transferredStoreCount,
     })
   } catch (error) {
+    if (error instanceof TemplateDeletedError) {
+      return ApiErrors.notFound("코스을 찾을 수 없습니다")
+    }
     console.error("코스 수정 오류:", error)
     return ApiErrors.internalError("코스 수정 중 오류가 발생했습니다")
   }
@@ -215,29 +227,30 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
 
 /**
  * DELETE /api/store-templates/[id]
- * 코스 삭제
+ * 코스 삭제 (soft delete)
+ *
+ * 행을 지우지 않고 `isDeleted`/`deletedAt`/`deletedById`만 기록한다.
+ * 멤버(StoreTemplateMember)도 그대로 보존되어 복구(`POST /api/admin/deleted-store-templates/[id]/restore`)
+ * 시 삭제 전 매장·순서 그대로 돌아온다.
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   // 관리자만 코스 삭제 가능
   const authResult = await requireAdmin()
   if (isErrorResponse(authResult)) return authResult
 
+  const { user } = authResult
   const { id } = await params
 
   try {
-    // 기존 코스 확인
-    const existingTemplate = await prisma.storeTemplate.findUnique({
-      where: { id },
+    // 삭제되지 않은 코스만 조건부 갱신 (동시에 두 번 눌러도 한 번만 처리, 이미 삭제된 코스는 404)
+    const result = await prisma.storeTemplate.updateMany({
+      where: { id, isDeleted: false },
+      data: { isDeleted: true, deletedAt: new Date(), deletedById: user.id },
     })
 
-    if (!existingTemplate) {
+    if (result.count === 0) {
       return ApiErrors.notFound("코스을 찾을 수 없습니다")
     }
-
-    // 삭제 (cascade로 멤버도 함께 삭제됨)
-    await prisma.storeTemplate.delete({
-      where: { id },
-    })
 
     return apiSuccess({ deleted: true })
   } catch (error) {

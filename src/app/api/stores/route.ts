@@ -10,6 +10,9 @@ import {
   StorePlaceConflictError,
 } from "@/lib/store-place"
 
+/** 매장 등록 트랜잭션 도중 추가할 코스가 삭제된 경우 (매장 생성까지 롤백 후 404) */
+class TemplateDeletedError extends Error {}
+
 const storeInclude = {
   storeItems: true,
   assignedUser: { select: { id: true, name: true } },
@@ -137,8 +140,9 @@ export async function POST(request: NextRequest) {
     const { items, templateId, assignedUserId, ...storeData } = parseResult.data
 
     if (templateId) {
+      // 소프트 삭제된 코스에는 매장을 추가하지 않음
       const template = await prisma.storeTemplate.findUnique({
-        where: { id: templateId },
+        where: { id: templateId, isDeleted: false },
         select: { userId: true },
       })
       if (!template) {
@@ -172,6 +176,16 @@ export async function POST(request: NextRequest) {
       }
 
       if (templateId) {
+        // 트랜잭션 밖 확인 이후 코스가 삭제됐을 수 있으므로 다시 확인한다.
+        // 조건부 갱신(updatedAt)으로 행 잠금을 잡아 멤버 추가가 끝날 때까지 동시 삭제를 막는다
+        const lockedTemplate = await tx.storeTemplate.updateMany({
+          where: { id: templateId, isDeleted: false },
+          data: { updatedAt: new Date() },
+        })
+        if (lockedTemplate.count === 0) {
+          throw new TemplateDeletedError()
+        }
+
         const lastMember = await tx.storeTemplateMember.findFirst({
           where: { templateId },
           orderBy: { order: "desc" },
@@ -196,6 +210,9 @@ export async function POST(request: NextRequest) {
 
     return apiSuccess(store, 201)
   } catch (error) {
+    if (error instanceof TemplateDeletedError) {
+      return ApiErrors.notFound("코스를 찾을 수 없습니다")
+    }
     if (error instanceof StorePlaceConflictError) {
       return ApiErrors.alreadyExists(`이미 등록된 매장입니다 (${error.storeName})`)
     }

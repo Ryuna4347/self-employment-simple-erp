@@ -87,7 +87,9 @@ export async function GET(request: NextRequest) {
   try {
     // 페이지네이션 모드
     if (page) {
+      // 소프트 삭제된 코스 제외
       const where = {
+        isDeleted: false,
         ...(userIdFilter && { userId: userIdFilter }),
         ...(search && {
           OR: [
@@ -131,6 +133,7 @@ export async function GET(request: NextRequest) {
     // 전체 조회 모드 (기존 호환 - 모달용)
     const templates = await prisma.storeTemplate.findMany({
       where: {
+        isDeleted: false,
         ...(userIdFilter && { userId: userIdFilter }),
       },
       include: includeClause,

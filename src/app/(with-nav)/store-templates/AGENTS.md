@@ -17,6 +17,7 @@
 - `name`: 템플릿 이름 (예: "월요일 서초 코스")
 - `description`: 템플릿 설명
 - `userId`: 생성자
+- `isDeleted` / `deletedAt` / `deletedById`: 소프트 삭제 여부·시점·삭제한 사용자 (복구 시 모두 초기화)
 
 ### StoreTemplateMember
 - `templateId`: 소속 템플릿
@@ -33,6 +34,14 @@
 ### 접근 권한
 - 모든 사용자가 코스 조회/사용 가능
 - 수정: 관리자 또는 코스 담당자(`userId`) 본인 / 삭제: 관리자 전용
+
+### 삭제 (soft delete)
+- `DELETE /api/store-templates/[id]`는 행을 지우지 않고 `isDeleted: true`, `deletedAt`, `deletedById`(삭제한 관리자)만 기록한다. 멤버(`StoreTemplateMember`)도 보존
+- 이미 삭제된 코스를 다시 삭제하면 404 (조건부 `updateMany`). 프론트 삭제 훅은 성공·실패 모두 코스 목록과 `["admin"]`(삭제 매장 화면 코스 수)을 무효화
+- 동시 삭제 대비: 수정(PUT)과 매장 등록 시 코스 추가는 트랜잭션 안에서 `isDeleted: false` 조건부 갱신으로 다시 확인하고 행 잠금을 잡는다. 그 사이 삭제됐으면 전체 롤백 후 404
+- 삭제된 코스는 없는 코스로 취급: 목록(GET, 페이지네이션·전체 모드)에서 제외, 상세 GET·수정 PUT·적용 apply·매장 등록 시 코스 추가(`POST /api/stores`의 `templateId`)는 404
+- 복구는 관리자 API(`/api/admin/deleted-store-templates`)로만 가능 (화면 미구현). 플래그만 되돌리므로 삭제 전 매장·순서 그대로 돌아옴
+- 2026-12-21 이전에 삭제한 코스는 하드 삭제되어 복구 불가
 
 ### 담당자 이전
 - 코스 수정 모달의 "코스 담당자" 선택으로 다른 직원에게 코스를 이전 (`PUT /api/store-templates/[id]`의 `ownerId`)
@@ -80,6 +89,8 @@ store-templates/
 - `GET/POST /api/store-templates` - 템플릿 목록/생성
 - `GET/PUT/DELETE /api/store-templates/[id]` - 템플릿 CRUD
 - `POST /api/store-templates/[id]/apply` - 템플릿 적용 (일괄 생성)
+- `GET /api/admin/deleted-store-templates` - 삭제된 코스 목록 (ADMIN/VIEWER)
+- `POST /api/admin/deleted-store-templates/[id]/restore` - 삭제된 코스 복구 (ADMIN)
 
 ---
 

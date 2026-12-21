@@ -19,7 +19,8 @@ model User {
   updatedAt                  DateTime            @updatedAt
   expenses                   Expense[]
   RefreshToken               RefreshToken[]
-  storeTemplates             StoreTemplate[]
+  storeTemplates             StoreTemplate[]     @relation("StoreTemplateToUser")
+  deletedStoreTemplates      StoreTemplate[]     @relation("deletedStoreTemplates")
   workRecords                WorkRecord[]
   collectedWorkRecords       WorkRecord[]        @relation("collectedByUser")
   assignedStores             Store[]             @relation("assignedStores")
@@ -71,8 +72,14 @@ model StoreTemplate {
   createdAt   DateTime              @default(now())
   updatedAt   DateTime              @updatedAt
   userId      String
-  creator     User                  @relation(fields: [userId], references: [id])
+  isDeleted   Boolean               @default(false)
+  deletedAt   DateTime? // 소프트 삭제 시점
+  deletedById String? // 삭제한 사용자 (복구 시 null)
+  creator     User                  @relation("StoreTemplateToUser", fields: [userId], references: [id])
+  deletedBy   User?                 @relation("deletedStoreTemplates", fields: [deletedById], references: [id], onDelete: SetNull)
   members     StoreTemplateMember[]
+
+  @@index([userId, isDeleted]) // 코스 목록: 담당자 필터 + 소프트 삭제 제외
 }
 
 model StoreTemplateMember {

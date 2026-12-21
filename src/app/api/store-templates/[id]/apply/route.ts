@@ -26,9 +26,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   const { id } = await params
 
   try {
-    // 코스 조회
+    // 코스 조회 (소프트 삭제된 코스는 적용 불가)
     const template = await prisma.storeTemplate.findUnique({
-      where: { id },
+      where: { id, isDeleted: false },
       include: {
         members: {
           orderBy: { order: "asc" },

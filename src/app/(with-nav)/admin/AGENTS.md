@@ -74,6 +74,12 @@ admin/
 - 삭제된 매장 목록 조회 (검색)
 - 복구 버튼 → 재확인 모달 → 복구 (ADMIN 전용)
 - 복구 시 매장 목록·코스에 다시 표시, 대시보드 "제거된 매장"에서 제외
+- "복구 시 다시 표시될 코스 수"는 삭제되지 않은 코스의 멤버만 센다
+
+### 8. 삭제 코스 (API만, 화면 미구현)
+- 코스 삭제는 soft delete (`isDeleted`/`deletedAt`/`deletedById`)
+- `GET /api/admin/deleted-store-templates`: 삭제된 코스 목록 (ADMIN/VIEWER). 최근 삭제순, 담당자(`owner.isDeleted` 포함)·삭제자·삭제 일시(KST `yyyy-MM-dd HH:mm`)·복구 시 보일 멤버 수
+- `POST /api/admin/deleted-store-templates/[id]/restore`: 복구 (ADMIN). 응답 `ownerDeleted`가 true면 담당자가 삭제된 직원이므로 코스 수정에서 담당자 이전 필요
 
 ## 관련 API
 
@@ -92,6 +98,8 @@ admin/
 - `PUT/DELETE /api/admin/notices/[id]`
 - `GET /api/admin/deleted-stores`
 - `POST /api/admin/deleted-stores/[id]/restore`
+- `GET /api/admin/deleted-store-templates`
+- `POST /api/admin/deleted-store-templates/[id]/restore`
 - `POST /api/cron/generate-recurring-costs`
 - `GET /api/notices/latest`
 - `POST /api/admin/export/monthly`
