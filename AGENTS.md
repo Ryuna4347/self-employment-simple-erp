@@ -105,6 +105,7 @@ src/
 │   ├── get-token.ts         # JWT 토큰 조회
 │   ├── image-compression.ts # 업로드 전 이미지 리사이즈·JPEG 압축
 │   ├── invite.ts            # 초대 코드 유틸
+│   ├── ai-crawlers.ts       # AI 크롤러/에이전트 User-Agent 목록·판별 (robots.ts·미들웨어 공유)
 │   ├── korean-to-english.ts # 한글 입력 처리
 │   ├── map-links.ts         # 주소 → 지도 앱(카카오맵/네이버지도/티맵) 연동 URL, 주소 복사
 │   ├── postcode.ts          # Kakao 우편번호 서비스 스크립트 로더, 선택 주소 추출
@@ -269,6 +270,7 @@ src/app/api/
 ## 운영 모드
 
 - **점검 모드**: `MAINTENANCE_MODE=true|1|on` 환경변수로 토글. 미들웨어가 모든 페이지는 `/maintenance` 로 rewrite, 모든 API(`/api/auth`, `/api/cron` 포함)는 503 JSON 응답으로 차단한다. 해제는 변수 제거 또는 `false`.
+- **검색·AI 수집 금지**: `app/robots.ts`(전체 Disallow + AI 봇 명시), 루트 메타 `robots`(noindex 등), `next.config.ts` 전 경로 `X-Robots-Tag` 헤더, 미들웨어에서 AI 봇 User-Agent(`lib/ai-crawlers.ts`)는 403. `/robots.txt`는 인증·점검 모드와 무관하게 통과. 새 AI 봇은 `lib/ai-crawlers.ts`에 추가. UA를 위장하는 봇은 막지 못하므로 필요하면 Vercel Firewall의 AI Bots 관리 규칙을 함께 켠다.
 
 ## 규칙
 
@@ -352,3 +354,4 @@ src/app/api/
 | 2026-12-21 | 매장 삭제 사유·이력 — 삭제 시 사유 선택 모달(폐업/매장사유/양도/기타, 기타는 직접 입력 1~200자) 추가. 삭제 이력 테이블 `StoreDeletionLog` 신설(삭제마다 1줄, 복구 시 `restoredAt`만 채움, 현재 삭제 매장은 마이그레이션에서 사유 없음으로 백필). `DELETE /api/stores/[id]` body `{ reason, detail? }` 필수. 삭제 매장 화면에 사유·삭제자·"삭제 N회"·지난 이력. 관리자 분석에 "매장 삭제 추이"(사유별 월별 누적 막대 12개월, 복구 포함/제외, 이번 vs 전월/전년 사유별 증감, 이번 기간 삭제 목록) + `GET /api/admin/analytics/store-deletions` | prisma(StoreDeletionLog, StoreDeletionReason), api/stores/[id], api/admin/deleted-stores, api/admin/analytics/store-deletions, lib/store-deletion, types/analytics, stores 삭제 모달·카드·훅, admin/deleted-stores, admin/analytics, stores·deleted-stores·analytics AGENTS.md | 매장이 왜 빠지는지(폐업·양도 등) 기록이 없어 거래처 감소 원인을 볼 수 없었음. Store 필드만으로는 삭제 → 복구 → 재삭제 시 이전 기록이 덮어써져 이력 테이블로 분리 |
 | 2026-12-21 | 분석 "매장 삭제 추이"를 차트 중심으로 축소 — 화면에는 한 줄 요약 + 사유별 누적 막대(마우스 올림·탭 툴팁)만 두고, 요약 카드·사유별 증감 표·삭제 매장 목록은 "자세히 보기" 상세 모달(지연 로드, "삭제 매장 관리" 링크)로 이동. 복구 포함/제외 토글은 차트·모달 공유 | admin/analytics 컴포넌트(store-deletion-section·detail-modal·shared), analytics AGENTS.md | 분석 페이지가 길어 삭제 추이는 흐름만 보고, 세부 내용은 필요할 때 열어 보도록 |
 | 2026-12-21 | 코스 카드 헤더에 "챙길 물품" 버튼 추가 → 코스 매장 순서대로 매장별 기본 품목(품목명 × 수량) 모달 (금액 숨김, 품목 없는 매장도 흐리게 유지, 조회 전용). `GET /api/store-templates/[id]/items`(requireAuth, 삭제 매장 제외), `useStoreTemplateItems` 훅, 모달 지연 로드. 마이그레이션 없음 | api/store-templates/[id]/items, store-templates 카드·클라이언트·훅·챙길 물품 모달, store-templates AGENTS.md | 순회 출발 전 코스에 필요한 매트·걸레 등을 매장별로 매장 화면을 하나씩 열지 않고 한 번에 확인하기 위함 |
+| 2026-12-21 | 검색·AI 수집 금지 — `robots.ts`(전체 Disallow + AI 크롤러/에이전트 명시), 루트 메타 robots noindex·noarchive 등, 전 경로 `X-Robots-Tag` 헤더, 미들웨어 AI 봇 User-Agent 403(`lib/ai-crawlers.ts`, `/robots.txt`는 인증·점검 모드 우회). 소스 보호: `productionBrowserSourceMaps: false` 명시, `poweredByHeader: false` | app/robots, app/layout, middleware, next.config, lib/ai-crawlers, AGENTS.md | 사내 ERP 화면·데이터가 검색 색인이나 AI 학습·요약에 수집되지 않도록. robots.txt는 권고라 무시하는 봇을 위해 UA 차단을 함께 둠 |
