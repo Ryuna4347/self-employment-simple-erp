@@ -214,7 +214,9 @@ export function useUpdateStoreTemplate() {
 }
 
 /**
- * 코스 삭제 훅
+ * 코스 삭제 훅 (soft delete)
+ *
+ * 실패 토스트는 QueryClient 전역 처리(MutationCache.onError)에 맡긴다.
  */
 export function useDeleteStoreTemplate() {
   const queryClient = useQueryClient()
@@ -225,8 +227,11 @@ export function useDeleteStoreTemplate() {
         method: "DELETE",
       })
     },
-    onSuccess: () => {
+    // 이미 다른 관리자가 삭제한 코스(404) 등 실패한 경우에도 목록을 최신 상태로 맞춘다
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: STORE_TEMPLATES_KEY })
+      // 삭제 매장 화면의 "복구 시 다시 표시될 코스 수"가 삭제되지 않은 코스 기준이라 함께 갱신
+      queryClient.invalidateQueries({ queryKey: ["admin"] })
     },
   })
 }

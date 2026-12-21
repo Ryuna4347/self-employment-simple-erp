@@ -37,7 +37,8 @@
 
 ### 삭제 (soft delete)
 - `DELETE /api/store-templates/[id]`는 행을 지우지 않고 `isDeleted: true`, `deletedAt`, `deletedById`(삭제한 관리자)만 기록한다. 멤버(`StoreTemplateMember`)도 보존
-- 이미 삭제된 코스를 다시 삭제하면 404 (조건부 `updateMany`)
+- 이미 삭제된 코스를 다시 삭제하면 404 (조건부 `updateMany`). 프론트 삭제 훅은 성공·실패 모두 코스 목록과 `["admin"]`(삭제 매장 화면 코스 수)을 무효화
+- 동시 삭제 대비: 수정(PUT)과 매장 등록 시 코스 추가는 트랜잭션 안에서 `isDeleted: false` 조건부 갱신으로 다시 확인하고 행 잠금을 잡는다. 그 사이 삭제됐으면 전체 롤백 후 404
 - 삭제된 코스는 없는 코스로 취급: 목록(GET, 페이지네이션·전체 모드)에서 제외, 상세 GET·수정 PUT·적용 apply·매장 등록 시 코스 추가(`POST /api/stores`의 `templateId`)는 404
 - 복구는 관리자 API(`/api/admin/deleted-store-templates`)로만 가능 (화면 미구현). 플래그만 되돌리므로 삭제 전 매장·순서 그대로 돌아옴
 - 2026-12-21 이전에 삭제한 코스는 하드 삭제되어 복구 불가

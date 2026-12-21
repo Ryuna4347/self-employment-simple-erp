@@ -26,6 +26,9 @@ interface RouteParams {
   params: Promise<{ id: string }>
 }
 
+/** 수정 트랜잭션 도중 코스가 삭제된 경우 (트랜잭션 롤백 후 404) */
+class TemplateDeletedError extends Error {}
+
 /**
  * GET /api/store-templates/[id]
  * 코스 상세 조회
@@ -140,10 +143,15 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
     let transferredStoreCount = 0
     const template = await prisma.$transaction(async (tx) => {
       // 코스 정보 수정 (이전 시 담당자 변경 포함)
-      await tx.storeTemplate.update({
-        where: { id },
+      // 트랜잭션 밖 확인 이후 관리자가 삭제했을 수 있으므로 삭제 여부를 조건에 넣는다.
+      // 이 갱신이 행 잠금을 잡으므로 이후 멤버 교체가 끝날 때까지 동시 삭제는 대기한다
+      const updated = await tx.storeTemplate.updateMany({
+        where: { id, isDeleted: false },
         data: { name, description, ...(newOwnerId && { userId: newOwnerId }) },
       })
+      if (updated.count === 0) {
+        throw new TemplateDeletedError()
+      }
 
       // 매장 담당자 함께 이전: 기존 코스 담당자 담당이거나 미지정인 활성 매장만 변경
       if (newOwnerId && transferStores && members.length > 0) {
@@ -209,6 +217,9 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       transferredStoreCount,
     })
   } catch (error) {
+    if (error instanceof TemplateDeletedError) {
+      return ApiErrors.notFound("코스을 찾을 수 없습니다")
+    }
     console.error("코스 수정 오류:", error)
     return ApiErrors.internalError("코스 수정 중 오류가 발생했습니다")
   }
