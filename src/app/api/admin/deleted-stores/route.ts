@@ -38,6 +38,18 @@ export async function GET() {
             templateMembers: { where: { template: { isDeleted: false } } },
           },
         },
+        // 삭제 이력 (최신순). 첫 줄이 현재 삭제분(restoredAt null)
+        deletionLogs: {
+          select: {
+            id: true,
+            reason: true,
+            reasonDetail: true,
+            deletedAt: true,
+            restoredAt: true,
+            deletedBy: { select: { name: true } },
+          },
+          orderBy: [{ deletedAt: { sort: "desc", nulls: "last" } }, { createdAt: "desc" }],
+        },
       },
       // deletedAt 도입 전에 삭제된 매장(null)은 맨 뒤로
       orderBy: [{ deletedAt: { sort: "desc", nulls: "last" } }, { name: "asc" }],
@@ -58,23 +70,42 @@ export async function GET() {
       activeSameName.map((store) => duplicateKey(store.name, store.address)),
     )
 
+    const toKSTDate = (date: Date | null) => (date ? format(toKSTLocal(date), "yyyy-MM-dd") : null)
+
     return apiSuccess(
-      stores.map((store) => ({
-        id: store.id,
-        name: store.name,
-        address: store.address,
-        managerName: store.managerName,
-        PaymentType: store.PaymentType,
-        // KST 날짜 (deletedAt 도입 전 삭제 매장은 null)
-        deletedAt: store.deletedAt
-          ? format(toKSTLocal(store.deletedAt), "yyyy-MM-dd")
-          : null,
-        assignedUser: store.assignedUser,
-        workRecordCount: store._count.workRecords,
-        // 복구 시 다시 표시될 코스 수 (코스 멤버는 삭제 시에도 보존됨)
-        templateCount: store._count.templateMembers,
-        hasActiveDuplicate: activeKeys.has(duplicateKey(store.name, store.address)),
-      })),
+      stores.map((store) => {
+        // 현재 삭제분 사유 (이력이 없는 경우는 백필 누락뿐이라 null로 둔다)
+        const current = store.deletionLogs.find((log) => log.restoredAt === null) ?? null
+        return {
+          id: store.id,
+          name: store.name,
+          address: store.address,
+          managerName: store.managerName,
+          PaymentType: store.PaymentType,
+          // KST 날짜 (deletedAt 도입 전 삭제 매장은 null)
+          deletedAt: toKSTDate(store.deletedAt),
+          assignedUser: store.assignedUser,
+          workRecordCount: store._count.workRecords,
+          // 복구 시 다시 표시될 코스 수 (코스 멤버는 삭제 시에도 보존됨)
+          templateCount: store._count.templateMembers,
+          hasActiveDuplicate: activeKeys.has(duplicateKey(store.name, store.address)),
+          reason: current?.reason ?? null,
+          reasonDetail: current?.reasonDetail ?? null,
+          deletedByName: current?.deletedBy?.name ?? null,
+          // 삭제된 횟수 (삭제 → 복구 → 재삭제면 2)
+          deletionCount: store.deletionLogs.length,
+          // 지난 삭제·복구 이력 (현재 삭제분 제외, 최신순)
+          pastDeletions: store.deletionLogs
+            .filter((log) => log !== current)
+            .map((log) => ({
+              id: log.id,
+              reason: log.reason,
+              reasonDetail: log.reasonDetail,
+              deletedAt: toKSTDate(log.deletedAt),
+              restoredAt: toKSTDate(log.restoredAt),
+            })),
+        }
+      }),
     )
   } catch (error) {
     console.error("[/api/admin/deleted-stores] GET error:", error)

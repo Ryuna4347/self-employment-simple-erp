@@ -2,6 +2,7 @@
 
 import { RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { formatStoreDeletionReason } from "@/lib/store-deletion"
 import type { DeletedStore } from "../hooks/use-deleted-stores"
 
 interface DeletedStoreCardProps {
@@ -31,6 +32,11 @@ export function DeletedStoreCard({ store, onRestore }: DeletedStoreCardProps) {
                 {store.assignedUser.name}
               </span>
             )}
+            {store.deletionCount > 1 && (
+              <span className="px-2 py-0.5 bg-gray-100 text-gray-700 rounded text-xs font-medium">
+                삭제 {store.deletionCount}회
+              </span>
+            )}
             {store.hasActiveDuplicate && (
               <span className="px-2 py-0.5 bg-amber-100 text-amber-800 rounded text-xs font-medium">
                 같은 매장 등록됨
@@ -38,9 +44,14 @@ export function DeletedStoreCard({ store, onRestore }: DeletedStoreCardProps) {
             )}
           </div>
           <p className="text-sm text-gray-500 break-keep">{store.address}</p>
+          <p className="text-sm text-gray-700 mt-1 break-keep">
+            <span className="text-gray-500">사유</span>{" "}
+            {formatStoreDeletionReason(store.reason, store.reasonDetail)}
+          </p>
           {/* 항목 단위로만 줄바꿈되도록 (좁은 화면에서 "근무기록 1 / 건"처럼 끊기지 않게) */}
           <ul className="flex flex-wrap gap-x-3 gap-y-0.5 text-xs text-gray-500 mt-2 [&>li]:whitespace-nowrap">
             <li>삭제일 {store.deletedAt ?? "기록 없음"}</li>
+            {store.deletedByName && <li>{store.deletedByName} 삭제</li>}
             <li>{paymentTypeLabels[store.PaymentType]}</li>
             <li>근무기록 {store.workRecordCount.toLocaleString()}건</li>
             {store.templateCount > 0 && <li>코스 {store.templateCount}개</li>}

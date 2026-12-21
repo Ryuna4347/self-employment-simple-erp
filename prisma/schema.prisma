@@ -28,6 +28,8 @@ model User {
   reviewedCollectionRequests CollectionRequest[] @relation("collectionReviewer")
   notices                    Notice[]
   recurringCosts             RecurringCost[]
+  storeDeletions             StoreDeletionLog[]  @relation("storeDeletedBy")
+  storeRestorations          StoreDeletionLog[]  @relation("storeRestoredBy")
 }
 
 model Store {
@@ -51,9 +53,33 @@ model Store {
   templateMembers    StoreTemplateMember[]
   workRecords        WorkRecord[]
   collectionRequests CollectionRequest[]
+  deletionLogs       StoreDeletionLog[]
 
   @@index([isDeleted]) // stores: 소프트 삭제 필터
   @@index([deletedAt]) // dashboard: 기간별 삭제 매장 조회
+}
+
+// 매장 삭제 이력: 삭제할 때마다 1줄 추가, 복구 시 restoredAt만 채우고 줄은 남긴다
+// (삭제 → 복구 → 재삭제도 두 줄로 남아 분석에서 복구 포함/제외 집계 가능)
+model StoreDeletionLog {
+  id                   String               @id @default(cuid())
+  storeId              String?
+  storeNameSnapshot    String // 삭제 당시 매장명
+  storeAddressSnapshot String // 삭제 당시 주소
+  reason               StoreDeletionReason? // null = 사유 기록 없음 (기능 도입 전 삭제분 백필)
+  reasonDetail         String? // 기타(OTHER) 사유 직접 입력
+  deletedAt            DateTime? // 삭제 시각 (deletedAt 도입 전 삭제 매장 백필분은 null)
+  deletedByUserId      String?
+  restoredAt           DateTime? // 복구 시각 (null = 아직 삭제 상태)
+  restoredByUserId     String?
+  createdAt            DateTime             @default(now())
+  store                Store?               @relation(fields: [storeId], references: [id], onDelete: SetNull)
+  deletedBy            User?                @relation("storeDeletedBy", fields: [deletedByUserId], references: [id], onDelete: SetNull)
+  restoredBy           User?                @relation("storeRestoredBy", fields: [restoredByUserId], references: [id], onDelete: SetNull)
+
+  @@index([storeId, restoredAt]) // 복구 시 현재(미복구) 이력 조회
+  @@index([deletedAt]) // analytics: 기간별 삭제 집계
+  @@index([restoredAt]) // analytics: 기간별 복구 집계
 }
 
 model StoreItem {
@@ -204,6 +230,13 @@ enum ReceiptType {
   NONE
   SIMPLE_RECEIPT
   TRANSACTION_STATEMENT
+}
+
+enum StoreDeletionReason {
+  CLOSED // 폐업
+  STORE_REASON // 매장사유
+  TRANSFERRED // 양도
+  OTHER // 기타 (reasonDetail에 직접 입력)
 }
 
 enum CollectionStatus {

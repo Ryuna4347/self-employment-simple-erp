@@ -15,6 +15,7 @@
   - 전국 지도는 두지 않는다 (매장이 수도권에 몰려 있어 사용자 결정으로 제외, 2026-12-06)
 - 직원별 근무 지역: 직원 카드마다 지역별 방문 비중·근무일·매출 (상위 5 + 더 보기)
 - 요일별 근무 히트맵: 직원 × 요일(월~일). 지표(방문/근무일/매출) × 합계/요일 1회당. 색은 행마다 최댓값 기준
+- 매장 삭제 추이: 화면에는 사유별(폐업/매장사유/양도/기타/기록 없음) 월별 누적 막대 + 한 줄 요약만. "자세히 보기" → 상세 모달(요약 카드·사유별 증감 표·이번 기간 삭제 매장 목록·"삭제 매장 관리" 링크). "복구 포함/복구 제외" 토글은 차트와 모달이 공유
 
 ---
 
@@ -43,6 +44,23 @@
   - 근무일 1회당: 직원 행은 근무 비율(%), 전체 행은 평균 근무 인원(명)
 - 방문 매장: `storeId`, 매장 삭제로 비워진 기록은 스냅샷 이름+주소로 구분
 - 서울·인천 전체 합산(`metroTotals`)은 구별 누적과 별도로 집계: 근무일·방문 매장은 구별 값의 합이 아니라 도시 전체에서 중복 제거 (하루에 두 구를 돌면 1일). 구 미분류 포함
+
+### 매장 삭제 추이 (`store-deletion-section.tsx` + `store-deletion-detail-modal.tsx`, 별도 API)
+- 섹션: 한 줄 요약(선택 기간 삭제 건수, 이전 기간 대비) + 범례 + 누적 막대. 막대에 마우스를 올리거나 탭·포커스하면 툴팁(그 달 사유별 건수, 복구 건수)
+- 상세 모달: "자세히 보기" → `next/dynamic` + `MountOnFirstOpen` + `preloadOnIdle`(차트 표시 후)로 지연 로드. 조회는 따로 하지 않고 섹션이 받은 데이터를 prop으로 받음
+- 색·집계·증감 표기는 `store-deletion-shared.ts`에서 섹션·모달 공용
+- 기준: 삭제 이력 `StoreDeletionLog` (삭제 1번 = 1줄, 복구해도 줄이 남음). 삭제 → 복구 → 재삭제는 삭제 2건
+  - 복구 포함(기본): 기간 내 모든 삭제. 복구 제외: 그중 나중에 복구된 삭제(`restoredAt` 있음)를 뺌
+  - 요약 "복구"는 기간 내 일어난 복구 건수(삭제 시점 무관), "순감소" = 기간 내 전체 삭제 − 복구
+- 월 구분은 삭제 시각의 KST 날짜. 추이 범위: 월별 모드는 선택 월까지 최근 12개월, 연간 모드는 선택 연도 1~12월(아직 오지 않은 달은 `isFuture`)
+- 비교 기간: 월별은 전월, 연간은 전년
+- **직원 필터 미적용** (매장 단위 지표). 직원 필터 사용 중이면 섹션 설명에 안내
+- `deletedAt`이 없는 이력(기능 도입 전, 삭제일 기록 없이 삭제된 매장 백필분)은 추이에서 빠지고 `undatedCount`로 안내
+- 사유 `null`(백필분)은 "기록 없음"(`UNSPECIFIED`)으로 집계, 값이 있을 때만 범례·표에 표시
+- 이번 기간 삭제 목록(모달)은 최대 100건(`entriesTotal`로 잘림 표시)
+- 막대는 div로 그림 (recharts 미사용). 툴팁은 양 끝 3칸에서 막대 쪽 가장자리에 맞춰 화면 밖으로 나가지 않게 함
+- 색: 범주형 4색 고정 순서(폐업 `#257de0`, 매장사유 `#f47230`, 양도 `#00b894`, 기타 `#f2a600`, 인접 쌍 색각 이상 구분 검증) + 기록 없음 중립 회색 `#a1a1aa`. 흰 배경 대비 3:1 미만 색이 있어 숫자는 툴팁·모달 사유별 표로 함께 보여 준다
+- 쿼리 키 `["admin", "analytics", "store-deletions", {...}]` → 매장 삭제·복구 시 `["admin"]` 무효화로 갱신
 
 ### 지도 데이터
 - `components/map-data/capital-map.ts`(수도권 33칸: 서울 1, 인천 1, 경기 31)·`seoul-map.ts`(25)·`incheon-map.ts`(11): 미리 변환한 SVG path (자동 생성, 직접 수정 금지). 지도 라이브러리 없음
@@ -76,11 +94,15 @@ analytics/
 │   ├── region-map.tsx            # SVG 단계 구분도 (수도권/서울/인천, 지연 로드, 라벨 겹침 제거)
 │   ├── staff-region-section.tsx  # 직원별 근무 지역
 │   ├── weekday-heatmap.tsx       # 직원 × 요일 히트맵
+│   ├── store-deletion-section.tsx  # 매장 삭제 추이 (사유별 누적 막대 + 툴팁 + "자세히 보기")
+│   ├── store-deletion-detail-modal.tsx  # 매장 삭제 상세 (요약·사유별 증감·삭제 매장 목록, 지연 로드)
+│   ├── store-deletion-shared.ts  # 삭제 추이 색·집계·증감 표기 (섹션·모달 공용)
 │   ├── segmented-control.tsx     # 작은 토글
 │   ├── scale.ts                  # 색 단계·금액 표기
 │   └── map-data/                 # 경계 path (자동 생성) + 타입
 └── hooks/
-    └── use-analytics.ts          # TanStack Query
+    ├── use-analytics.ts          # TanStack Query
+    └── use-store-deletions.ts    # 매장 삭제 추이 조회
 ```
 
 ## 관련 API
@@ -90,3 +112,6 @@ analytics/
   - `regions[]`: 서울 25·인천 11·경기 31은 0이어도 항상 포함, 기타 시도·미분류는 값이 있을 때만. `key` 형식 `SEOUL:강남구` / `INCHEON:부평구` / `GYEONGGI:성남시` / `OTHER:부산` / `SEOUL:`(구 미분류) / `UNKNOWN:`
   - `metroTotals[]`: `SEOUL:*` / `INCHEON:*` 도시 전체 합산 (수도권 지도의 서울·인천 칸)
   - `staff[]`, `weekdays.staff[]`: 방문 건수 내림차순. 요일 배열은 길이 7, 0=월 … 6=일
+- `GET /api/admin/analytics/store-deletions?period=month|year&year=&month=` (`requireAdminRead`, 직원 필터 없음)
+  - 응답 타입: `StoreDeletionAnalytics` (`src/types/analytics.ts`)
+  - `trend[]`(12칸, 사유별 `deleted`·`restored`), `current`/`previous`(사유별 `deleted`·`restoredOfDeleted`, `restorations`, `label`/`shortLabel`), `entries[]`, `entriesTotal`, `undatedCount`

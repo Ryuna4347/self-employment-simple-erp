@@ -8,6 +8,7 @@ import {
   isKakaoPlaceUniqueViolation,
   StorePlaceConflictError,
 } from "@/lib/store-place"
+import { storeDeletionSchema } from "@/lib/store-deletion"
 
 const storeInclude = {
   storeItems: true,
@@ -154,8 +155,16 @@ export async function PUT(
   }
 }
 
+/**
+ * DELETE /api/stores/[id] — 매장 삭제 (soft delete + 삭제 이력)
+ *
+ * body: `{ reason: CLOSED|STORE_REASON|TRANSFERRED|OTHER, detail?: string }` (OTHER면 detail 필수)
+ *
+ * Store는 `isDeleted`/`deletedAt`만 바꾸고(품목·근무기록·코스 멤버 보존),
+ * 같은 트랜잭션에서 `StoreDeletionLog`에 1줄을 추가한다. 삭제 → 복구 → 재삭제도 이력이 따로 남는다.
+ */
 export async function DELETE(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const authResult = await requireWriteAccess()
@@ -164,17 +173,48 @@ export async function DELETE(
   try {
     const { id } = await params
 
-    const existing = await prisma.store.findFirst({
-      where: { id, isDeleted: false },
+    // body가 없거나 JSON이 아니면 사유 미선택으로 본다
+    const body: unknown = await request.json().catch(() => null)
+    const parseResult = storeDeletionSchema.safeParse(body ?? {})
+    if (!parseResult.success) {
+      const firstError = parseResult.error.issues[0]
+      return ApiErrors.validationError(firstError.message, [
+        { field: firstError.path.join("."), message: firstError.message },
+      ])
+    }
+    const { reason, detail } = parseResult.data
+
+    const deleted = await prisma.$transaction(async (tx) => {
+      const deletedAt = new Date()
+      // 삭제 상태가 아닌 매장만 (동시에 두 번 눌러도 이력이 한 줄만 생기도록 조건부 갱신)
+      const result = await tx.store.updateMany({
+        where: { id, isDeleted: false },
+        data: { isDeleted: true, deletedAt },
+      })
+      if (result.count === 0) return false
+
+      const store = await tx.store.findUniqueOrThrow({
+        where: { id },
+        select: { name: true, address: true },
+      })
+
+      await tx.storeDeletionLog.create({
+        data: {
+          storeId: id,
+          storeNameSnapshot: store.name,
+          storeAddressSnapshot: store.address,
+          reason,
+          reasonDetail: reason === "OTHER" ? (detail ?? null) : null,
+          deletedAt,
+          deletedByUserId: authResult.user.id,
+        },
+      })
+      return true
     })
-    if (!existing) {
+
+    if (!deleted) {
       return ApiErrors.notFound("매장을 찾을 수 없습니다")
     }
-
-    await prisma.store.update({
-      where: { id },
-      data: { isDeleted: true, deletedAt: new Date() },
-    })
 
     return apiSuccess({ deleted: true })
   } catch (error) {

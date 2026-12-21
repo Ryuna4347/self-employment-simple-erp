@@ -19,6 +19,7 @@ import {
   type Store,
   type StoreInput,
 } from "../hooks/use-stores"
+import type { StoreDeletionInput } from "@/lib/store-deletion"
 
 // 매장 추가/수정 모달은 열 때만 필요하므로 초기 번들에서 분리한다
 // (로더는 next/dynamic과 미리 받기에서 함께 써야 같은 청크를 재사용한다)
@@ -32,6 +33,13 @@ const StoreModal = dynamic(
 const loadVisitDatesModal = () => import("./store-visit-dates-modal")
 const StoreVisitDatesModal = dynamic(
   () => loadVisitDatesModal().then((m) => m.StoreVisitDatesModal),
+  { ssr: false }
+)
+
+// 삭제 사유 모달도 삭제할 때만 필요하므로 분리 (로더는 미리 받기와 공유)
+const loadDeleteModal = () => import("./store-delete-modal")
+const StoreDeleteModal = dynamic(
+  () => loadDeleteModal().then((m) => m.StoreDeleteModal),
   { ssr: false }
 )
 
@@ -53,6 +61,10 @@ export function StoresClient({ placeSearchEnabled = false }: StoresClientProps) 
   // 방문일 모달 (닫는 애니메이션 동안 내용이 유지되도록 매장은 닫을 때 비우지 않음)
   const [isVisitDatesOpen, setIsVisitDatesOpen] = useState(false)
   const [visitDatesStore, setVisitDatesStore] = useState<Store | null>(null)
+  // 삭제 사유 모달 (대상은 닫을 때 비우지 않음. 열 때마다 key를 바꿔 빈 폼으로 새로 마운트)
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false)
+  const [deleteTarget, setDeleteTarget] = useState<Store | null>(null)
+  const [deleteModalKey, setDeleteModalKey] = useState(0)
 
   // react-query 훅
   const {
@@ -79,7 +91,9 @@ export function StoresClient({ placeSearchEnabled = false }: StoresClientProps) 
   useEffect(() => {
     if (isLoading) return
     return preloadOnIdle(
-      writable ? [loadStoreModal, loadVisitDatesModal] : [loadVisitDatesModal]
+      writable
+        ? [loadStoreModal, loadVisitDatesModal, loadDeleteModal]
+        : [loadVisitDatesModal]
     )
   }, [isLoading, writable])
 
@@ -125,9 +139,20 @@ export function StoresClient({ placeSearchEnabled = false }: StoresClientProps) 
     setIsVisitDatesOpen(true)
   }, [])
 
-  // 매장 삭제 핸들러
-  const handleDeleteStore = (id: string) => {
-    deleteMutation.mutate(id)
+  // 매장 삭제 버튼 → 삭제 사유 모달 열기
+  const handleDeleteStore = (store: Store) => {
+    setDeleteTarget(store)
+    setDeleteModalKey((key) => key + 1)
+    setIsDeleteOpen(true)
+  }
+
+  // 삭제 사유 선택 후 삭제 실행 (실패 토스트는 QueryClient 전역 처리)
+  const handleConfirmDelete = (input: StoreDeletionInput) => {
+    if (!deleteTarget) return
+    deleteMutation.mutate(
+      { id: deleteTarget.id, ...input },
+      { onSuccess: () => setIsDeleteOpen(false) }
+    )
   }
 
   // 모달 제출 핸들러
@@ -152,7 +177,7 @@ export function StoresClient({ placeSearchEnabled = false }: StoresClientProps) 
   }
 
   // 삭제 진행 중인 매장 ID
-  const deletingId = deleteMutation.isPending ? deleteMutation.variables : null
+  const deletingId = deleteMutation.isPending ? deleteMutation.variables?.id : null
 
   const isSubmitting = createMutation.isPending || updateMutation.isPending
 
@@ -253,6 +278,20 @@ export function StoresClient({ placeSearchEnabled = false }: StoresClientProps) 
             editStore={editingStore}
             isLoading={isSubmitting}
             placeSearchEnabled={placeSearchEnabled}
+          />
+        </MountOnFirstOpen>
+      )}
+
+      {/* 매장 삭제 사유 모달 (처음 열 때 마운트, 목록 전체에서 1개만 사용) */}
+      {writable && (
+        <MountOnFirstOpen open={isDeleteOpen}>
+          <StoreDeleteModal
+            key={deleteModalKey}
+            open={isDeleteOpen}
+            onOpenChange={setIsDeleteOpen}
+            store={deleteTarget}
+            onConfirm={handleConfirmDelete}
+            isLoading={deleteMutation.isPending}
           />
         </MountOnFirstOpen>
       )}

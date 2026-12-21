@@ -12,7 +12,8 @@ interface StoreCardProps {
   /** 목록 표시 순서 (0부터) - 카드 좌상단 순번 표시용 */
   index: number
   onEdit?: (store: Store) => void
-  onDelete?: (id: string) => void
+  /** 삭제 버튼 클릭 → 부모가 삭제 사유 모달을 연다 */
+  onDelete?: (store: Store) => void
   /** 방문일 모달 열기 (카드가 접혀 있어도 보이는 버튼) */
   onShowVisitDates?: (store: Store) => void
   isDeleting?: boolean
@@ -67,9 +68,7 @@ export const StoreCard = React.memo(function StoreCard({
 
   const handleDelete = (e: React.MouseEvent) => {
     e.stopPropagation()
-    if (confirm("정말로 이 매장을 삭제하시겠습니까?")) {
-      onDelete?.(store.id)
-    }
+    onDelete?.(store)
   }
 
   return (

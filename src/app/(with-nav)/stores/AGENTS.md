@@ -10,6 +10,7 @@
 - 주소 검색: Kakao 우편번호 서비스 임베드 (`src/components/common/address-search-dialog.tsx`, `src/lib/postcode.ts`)
 - 매장 검색(상호 검색): Kakao 로컬 키워드 장소 검색 → 주소·좌표·장소ID(`kakaoPlaceId`) 저장 (`KAKAO_REST_API_KEY` 있을 때만)
 - 방문일 조회: 카드의 "방문일" 버튼 → 최근 3개월 수금완료 방문일 모달
+- 매장 삭제: 삭제 사유(폐업/매장사유/양도/기타) 선택 모달 → soft delete + 삭제 이력 기록
 
 ## 데이터 모델
 
@@ -23,6 +24,12 @@
 - `receiptType`: 영수증 발급 종류 (`NONE` / `SIMPLE_RECEIPT` / `TRANSACTION_STATEMENT`)
 - `assignedUserId`: 담당 사원 ID
 - `isDeleted`: soft delete 여부
+- `deletedAt`: 삭제 시각 (복구 시 null)
+
+### StoreDeletionLog (삭제 이력)
+- 삭제할 때마다 1줄 추가: `reason`(`CLOSED`/`STORE_REASON`/`TRANSFERRED`/`OTHER`), `reasonDetail`(기타만), `deletedAt`, `deletedByUserId`, 삭제 당시 매장명·주소 스냅샷
+- 복구 시 줄을 지우지 않고 `restoredAt`/`restoredByUserId`만 채운다 → 삭제 → 복구 → 재삭제는 2줄
+- `reason = null`은 기능 도입 전 삭제분(마이그레이션 백필, "기록 없음")
 
 ### StoreItem
 - `name`: 품목명
@@ -32,6 +39,10 @@
 ## 비즈니스 규칙
 
 - 매장 삭제 시 soft delete(`isDeleted: true`) 처리합니다. StoreItem과 WorkRecord는 보존합니다.
+- 매장 삭제는 사유 필수입니다 (`DELETE /api/stores/[id]` body `{ reason, detail? }`, 스키마 `storeDeletionSchema` in `src/lib/store-deletion.ts`)
+  - `OTHER`(기타)면 `detail` 필수 (앞뒤 공백 제거 후 1~200자), 다른 사유의 `detail`은 무시하고 null 저장
+  - body가 없거나 사유가 없으면 400. Store 갱신과 이력 추가는 한 트랜잭션, 이미 삭제된 매장이면 404 (동시 삭제 시 이력 중복 방지)
+  - 사유 라벨·표시 문구(`formatStoreDeletionReason`)는 `src/lib/store-deletion.ts`에서 공유 (Prisma import 없음, 클라이언트 사용 가능)
 - 삭제한 매장은 관리자 "삭제 매장" 화면(`/admin/deleted-stores`)에서 복구할 수 있습니다 (`isDeleted`/`deletedAt`만 되돌림. 상세는 `admin/deleted-stores/AGENTS.md`). 삭제 시 `["admin"]` 캐시도 무효화합니다.
 - 매장 수정 시 연결된 WorkRecord의 스냅샷(`storeNameSnapshot`, `storeAddressSnapshot`)을 동기화합니다.
 - `kakaoPlaceId`는 unique입니다. 매장 POST/PUT은 저장 전에 `ensureKakaoPlaceAvailable`(`src/lib/store-place.ts`)로 확인합니다.
@@ -60,6 +71,12 @@
 - Kakao 오류 매핑: 쿼터 초과(429 / code -10) → 503, 키 오류(401/403) → 502, 그 외·타임아웃(5초) → 502
 - 무료 쿼터: 키워드 장소 검색 일 100,000건 (개발자 계정 기준 **첫 번째** 카카오맵 API 활성화 앱만), 초과 시 비즈월렛 유료 설정 필요(2원/건)
 
+### 삭제 사유 모달
+- 카드의 "삭제" → `StoreDeleteModal` (사유 4개 라디오 2×2, 기타 선택 시 사유 입력란 + 글자 수). 사유를 고르기 전에는 삭제 버튼 비활성
+- 모달은 목록 전체에서 1개, `next/dynamic` + `MountOnFirstOpen` + `preloadOnIdle`(쓰기 권한 있을 때)로 지연 로드
+- 열 때마다 `key`를 바꿔 빈 폼으로 새로 마운트한다 (폼 초기화 effect 없음). 삭제 요청 중에는 닫히지 않음
+- 삭제 실패 토스트는 QueryClient 전역 처리
+
 ### 방문일 모달
 - 카드 헤더(접힌 상태에서도 보임)의 "방문일" 버튼 → `StoreVisitDatesModal`. 버튼 클릭은 카드 펼침 토글로 전파하지 않는다
 - 조회: `GET /api/work-records/store-visits?storeId=&months=3&status=COLLECTED` (`useStoreVisits`를 work-records 훅에서 재사용, `enabled: open`)
@@ -76,6 +93,7 @@ stores/
 │   ├── store-card.tsx       # 헤더에 "방문일" 버튼 (onShowVisitDates)
 │   ├── store-modal.tsx      # 매장명 + "매장 검색", 주소 + "주소 검색", 장소 연결 표시
 │   ├── store-visit-dates-modal.tsx  # 최근 3개월 수금완료 방문일
+│   ├── store-delete-modal.tsx  # 삭제 사유 선택 (폐업/매장사유/양도/기타)
 │   ├── place-search-dialog.tsx  # 매장 검색 (상호 → Kakao 장소)
 │   ├── stores-client.tsx
 │   └── index.ts
@@ -87,7 +105,7 @@ stores/
 ## 관련 API
 
 - `GET/POST /api/stores`
-- `GET/PUT/DELETE /api/stores/[id]`
+- `GET/PUT/DELETE /api/stores/[id]` (DELETE body: `{ reason, detail? }`)
 - `GET /api/places/search` - 매장 검색 (Kakao 키워드 장소 검색 프록시)
 - `GET /api/work-records/store-visits` - 방문일 모달 (`months=3&status=COLLECTED`)
 

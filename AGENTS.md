@@ -43,7 +43,7 @@ src/app/
 │   └── admin/           # 관리자 전용
 │       ├── page.tsx     # 관리자 랜딩 페이지
 │       ├── dashboard/   # 대시보드
-│       ├── analytics/   # 지역·직원 분석 (수도권 지도 → 서울·인천 확대, 직원별 지역, 요일 히트맵)
+│       ├── analytics/   # 지역·직원 분석 (수도권 지도 → 서울·인천 확대, 직원별 지역, 요일 히트맵, 매장 삭제 추이)
 │       ├── staff/       # 직원 관리
 │       ├── outstanding/ # 미수금 관리
 │       ├── collections/ # 수금 관리
@@ -110,6 +110,7 @@ src/
 │   ├── postcode.ts          # Kakao 우편번호 서비스 스크립트 로더, 선택 주소 추출
 │   ├── kakao-local.ts       # Kakao 로컬 API 키워드 장소 검색 (서버 전용, KAKAO_REST_API_KEY)
 │   ├── store-place.ts       # 매장 kakaoPlaceId 중복 확인 (서버 전용)
+│   ├── store-deletion.ts    # 매장 삭제 사유 라벨·zod 스키마·표시 문구 (클라이언트 공용)
 │   ├── prisma.ts            # Prisma 클라이언트 싱글톤
 │   ├── preload-on-idle.ts   # 유휴 시간에 지연 로드 청크 미리 받기
 │   ├── region.ts            # 주소 → 서울 자치구/인천 구·군/경기 시·군/기타 시도/미분류 판별 (표기 통일, 2026-07 인천 개편·전남광주 통합 반영)
@@ -120,7 +121,7 @@ src/
 │   └── validations.ts       # Zod 검증 스키마
 └── types/
     ├── next-auth.d.ts       # NextAuth 타입 확장
-    └── analytics.ts         # 분석 API 응답 타입 (API·훅 공유)
+    └── analytics.ts         # 분석 API 응답 타입 (API·훅 공유, 매장 삭제 추이 포함)
 ```
 
 ## API 라우트
@@ -137,7 +138,7 @@ src/app/api/
 ├── profile/password/route.ts           # PATCH 비밀번호 변경
 ├── stores/
 │   ├── route.ts                        # GET/POST 매장 목록/생성
-│   └── [id]/route.ts                   # GET/PUT/DELETE 매장 CRUD
+│   └── [id]/route.ts                   # GET/PUT/DELETE 매장 CRUD (DELETE는 삭제 사유 필수 + 삭제 이력 기록)
 ├── store-templates/
 │   ├── route.ts                        # GET/POST 템플릿 목록/생성
 │   └── [id]/
@@ -170,7 +171,9 @@ src/app/api/
 ├── upload/route.ts                     # POST 파일 업로드 (Supabase)
 └── admin/
     ├── dashboard/route.ts              # GET 대시보드 데이터 (period/year/month, 일별 모드는 전월·전전월 비교 포함)
-    ├── analytics/route.ts              # GET 지역·직원·요일 분석 (period=month|year, year, month, userId. ADMIN/VIEWER)
+    ├── analytics/
+    │   ├── route.ts                    # GET 지역·직원·요일 분석 (period=month|year, year, month, userId. ADMIN/VIEWER)
+    │   └── store-deletions/route.ts    # GET 매장 삭제 추이·사유별 증감 (period=month|year, year, month. ADMIN/VIEWER)
     ├── staff/
     │   ├── route.ts                    # GET/POST 직원 목록/초대
     │   └── [id]/route.ts              # DELETE 직원 삭제 (soft delete)
@@ -189,8 +192,8 @@ src/app/api/
     │   ├── route.ts                    # GET/POST 공지 목록/생성
     │   └── [id]/route.ts              # PUT/DELETE 공지 수정/삭제
     ├── deleted-stores/
-    │   ├── route.ts                    # GET 삭제된 매장 목록 (ADMIN/VIEWER)
-    │   └── [id]/restore/route.ts      # POST 매장 복구 (ADMIN)
+    │   ├── route.ts                    # GET 삭제된 매장 목록 (ADMIN/VIEWER, 삭제 사유·이력 포함)
+    │   └── [id]/restore/route.ts      # POST 매장 복구 (ADMIN, 삭제 이력에 복구 시각 기록)
     ├── deleted-store-templates/
     │   ├── route.ts                    # GET 삭제된 코스 목록 (ADMIN/VIEWER)
     │   └── [id]/restore/route.ts      # POST 코스 복구 (ADMIN)
@@ -207,7 +210,7 @@ src/app/api/
 | 순회 템플릿 | `/store-templates` | 매장 그룹/코스 관리 |
 | 경비 | `/expenses` | 경비 기록 관리 (미구현) |
 | 프로필 | `/profile` | 비밀번호 변경, 이 기기 설정(주소 탭 동작) |
-| 관리자 | `/admin/*` | 대시보드, 분석(지역·직원·요일), 직원관리, 미수금, 수금, 비용, 공지, 삭제 매장 복구, 엑셀 내보내기 |
+| 관리자 | `/admin/*` | 대시보드, 분석(지역·직원·요일·매장 삭제 추이), 직원관리, 미수금, 수금, 비용, 공지, 삭제 매장 복구, 엑셀 내보내기 |
 
 ## 데이터 모델 (Prisma)
 
@@ -215,6 +218,8 @@ src/app/api/
 - **User**: 사용자 (loginId, name, password, role, inviteCode, isDeleted)
 - **Store**: 매장 (name, address, managerName, PaymentType, coordinates, receiptType, note, assignedUserId, isDeleted, deletedAt)
 - **StoreItem**: 매장 기본 품목 (storeId, name, amount, quantity)
+- **StoreDeletionLog**: 매장 삭제 이력 (storeId, storeNameSnapshot, storeAddressSnapshot, reason, reasonDetail, deletedAt, deletedByUserId, restoredAt, restoredByUserId)
+  - 삭제 1번 = 1줄, 복구 시 줄은 남기고 `restoredAt`만 채움. `reason = null`은 기능 도입 전 삭제분 백필("기록 없음")
 - **WorkRecord**: 방문 기록 (date, storeId, userId, collectionStatus, imageUrl, snapshots, sortOrder, collectedAt, collectedByUserId)
 - **RecordItem**: 거래 상세 (workRecordId, name, amount, salesAmount, quantity)
   - `amount`: 현재 잔액(수금 장부). 수금 처리 시 0, 이월 수금 시 마지막 건으로 이동
@@ -238,6 +243,7 @@ src/app/api/
 - **CollectionStatus**: UNCOLLECTED, COLLECTED, CLOSED
 - **RecurringCostFrequency**: WEEKLY, MONTHLY
 - **CollectionRequestStatus**: PENDING, APPROVED, REJECTED
+- **StoreDeletionReason**: CLOSED(폐업), STORE_REASON(매장사유), TRANSFERRED(양도), OTHER(기타, reasonDetail 직접 입력)
 
 ## 인증 시스템
 
@@ -342,3 +348,5 @@ src/app/api/
 | 2026-11-16 | 삭제 매장 복구 — 관리자 "삭제 매장" 화면(`/admin/deleted-stores`) 추가: 삭제된 매장 목록(검색, 같은 이름·주소 활성 매장 경고) + 복구 버튼 → 재확인 모달 → 복구(ADMIN 전용, VIEWER는 조회만). 복구는 `isDeleted`/`deletedAt`만 되돌리며 매장 목록·코스·대시보드 "제거된 매장"에 함께 반영. 코스 수정 시 삭제된 매장의 멤버를 지우지 않고 보존. 대시보드 "제거된 매장" 카드에 "복구 관리" 링크, 매장 삭제 시 `["admin"]` 캐시 무효화 | api/admin/deleted-stores, api/store-templates/[id], admin/deleted-stores, common/bottom-nav, dashboard-content, stores/hooks/use-stores, admin·deleted-stores·stores·store-templates·dashboard AGENTS.md | 실수로 지운 매장을 되살릴 방법이 없어 재등록하면 근무기록·코스 연결이 끊김. 삭제된 사이 코스를 수정하면 멤버가 사라져 복구해도 코스에 돌아오지 않던 문제도 함께 해소 |
 | 2026-12-06 | 관리자 "분석" 페이지 추가 — 수도권 지도(경기 시·군 + 서울·인천은 전체 합산 한 칸씩 → 누르면 구·군 지도로 확대. 매출·방문·매장 수 단계 구분도, 선택 지역 직원별 방문·상위 매장), 지도 밖 지역 칩(수도권 밖 시도/구·군·시 미분류/판별 실패), 직원별 근무 지역(방문 비중·근무일·매출), 직원×요일 히트맵(KST, 합계/요일 1회당). `GET /api/admin/analytics`(requireAdminRead), 주소 판별 `lib/region.ts`, 매출 SQL 조각을 `lib/reports/sales-sql.ts`로 추출해 대시보드와 공유, 응답 타입 `types/analytics.ts`. 경계는 SGIS 기반 admdongkor 2026-10 데이터(인천 구 개편·전남광주 통합 반영)를 SVG path로 미리 변환(지연 로드, 출처 표기). 마이그레이션 없음 | admin/analytics, api/admin/analytics, api/admin/dashboard, lib/region·reports/sales-sql, types/analytics, common/bottom-nav, analytics·admin AGENTS.md | 지역별 매장·매출과 직원별 근무 지역·요일 패턴을 한 화면에서 보기 위함. 매장이 수도권에 몰려 있어 전국 지도 없이 수도권만 시·군·구 단위로 보여 줌. 직원 기준은 실제 방문자(userId), 판별 실패 주소도 미분류로 집계해 대시보드 총매출과 일치 |
 | 2026-12-21 | 코스 삭제를 soft delete로 전환 — `StoreTemplate`에 `isDeleted`·`deletedAt`·`deletedById`(삭제자, User FK SetNull) 추가, DELETE는 플래그·삭제자만 기록하고 멤버 보존(이미 삭제된 코스는 404). 목록·상세·수정·적용·매장 등록 시 코스 추가에서 삭제 코스 제외(404). 복구 API `GET /api/admin/deleted-store-templates`(ADMIN/VIEWER)·`POST .../[id]/restore`(ADMIN) 추가(화면 미구현). 삭제 매장 화면의 코스 수는 삭제되지 않은 코스만 집계. 수정·매장 등록 시 코스 추가는 트랜잭션 안에서 삭제 여부 재확인(동시 삭제 시 롤백 404), 코스 삭제 시 `["admin"]` 캐시도 무효화. 마이그레이션 `20261221000000_add_store_template_soft_delete` | prisma, api/store-templates, api/stores, api/admin/deleted-store-templates·deleted-stores, store-templates 훅, store-templates·admin·deleted-stores AGENTS.md | 관리자가 실수로 코스를 지우면 되살릴 방법도, 누가 지웠는지 알 방법도 없었음. 매장과 같은 soft delete로 데이터를 보존하고 삭제자를 기록 |
+| 2026-12-21 | 매장 삭제 사유·이력 — 삭제 시 사유 선택 모달(폐업/매장사유/양도/기타, 기타는 직접 입력 1~200자) 추가. 삭제 이력 테이블 `StoreDeletionLog` 신설(삭제마다 1줄, 복구 시 `restoredAt`만 채움, 현재 삭제 매장은 마이그레이션에서 사유 없음으로 백필). `DELETE /api/stores/[id]` body `{ reason, detail? }` 필수. 삭제 매장 화면에 사유·삭제자·"삭제 N회"·지난 이력. 관리자 분석에 "매장 삭제 추이"(사유별 월별 누적 막대 12개월, 복구 포함/제외, 이번 vs 전월/전년 사유별 증감, 이번 기간 삭제 목록) + `GET /api/admin/analytics/store-deletions` | prisma(StoreDeletionLog, StoreDeletionReason), api/stores/[id], api/admin/deleted-stores, api/admin/analytics/store-deletions, lib/store-deletion, types/analytics, stores 삭제 모달·카드·훅, admin/deleted-stores, admin/analytics, stores·deleted-stores·analytics AGENTS.md | 매장이 왜 빠지는지(폐업·양도 등) 기록이 없어 거래처 감소 원인을 볼 수 없었음. Store 필드만으로는 삭제 → 복구 → 재삭제 시 이전 기록이 덮어써져 이력 테이블로 분리 |
+| 2026-12-21 | 분석 "매장 삭제 추이"를 차트 중심으로 축소 — 화면에는 한 줄 요약 + 사유별 누적 막대(마우스 올림·탭 툴팁)만 두고, 요약 카드·사유별 증감 표·삭제 매장 목록은 "자세히 보기" 상세 모달(지연 로드, "삭제 매장 관리" 링크)로 이동. 복구 포함/제외 토글은 차트·모달 공유 | admin/analytics 컴포넌트(store-deletion-section·detail-modal·shared), analytics AGENTS.md | 분석 페이지가 길어 삭제 추이는 흐름만 보고, 세부 내용은 필요할 때 열어 보도록 |

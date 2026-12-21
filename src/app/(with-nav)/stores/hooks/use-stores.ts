@@ -1,6 +1,7 @@
 import { queryOptions, useQuery, useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { apiClient } from "@/lib/api-client"
 import type { PaymentType, ReceiptType } from "@/generated/prisma/client"
+import type { StoreDeletionInput } from "@/lib/store-deletion"
 
 // 매장 품목 타입
 export interface StoreItem {
@@ -182,22 +183,23 @@ export function useUpdateStore() {
 }
 
 /**
- * 매장 삭제 훅
+ * 매장 삭제 훅 (삭제 사유 필수, 기타면 detail 포함)
  */
 export function useDeleteStore() {
   const queryClient = useQueryClient()
 
   return useMutation({
-    mutationFn: async (id: string) => {
+    mutationFn: async ({ id, ...input }: { id: string } & StoreDeletionInput) => {
       await apiClient(`/api/stores/${id}`, {
         method: "DELETE",
+        json: input,
       })
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: STORES_KEY })
       // 삭제된 매장이 코스에서 사라지므로 캐시 무효화
       queryClient.invalidateQueries({ queryKey: STORE_TEMPLATES_KEY })
-      // 관리자 삭제 매장 목록·대시보드 "제거된 매장"에 바로 반영
+      // 관리자 삭제 매장 목록·대시보드 "제거된 매장"·분석 "매장 삭제 추이"에 바로 반영
       queryClient.invalidateQueries({ queryKey: ["admin"] })
     },
   })
