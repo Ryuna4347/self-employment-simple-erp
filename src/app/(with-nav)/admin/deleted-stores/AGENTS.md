@@ -8,6 +8,7 @@
 - 삭제된 매장 전체 목록 (삭제일 최신순, 매장명/주소 검색)
 - 복구 버튼 → 재확인 모달 → 복구
 - 같은 이름·주소의 활성 매장이 있으면 "같은 매장 등록됨" 배지 + 모달 경고 (복구는 허용)
+- 카드에 현재 삭제 사유·삭제한 직원, 2번 이상 삭제된 매장은 "삭제 N회" 배지. 복구 모달에 지난 삭제·복구 이력
 
 ## 접근 권한
 
@@ -18,7 +19,7 @@
 
 ### 복구가 되돌리는 범위
 - 매장 삭제는 `Store.isDeleted = true`, `deletedAt = 삭제 시각`만 바꾸는 soft delete이고 품목(StoreItem)·근무기록(WorkRecord)·담당자·코스 멤버(StoreTemplateMember)는 지우지 않는다
-- 복구는 `isDeleted = false`, `deletedAt = null`로 되돌린다. 삭제로 가려지거나 제외되던 곳이 모두 `isDeleted` 필터 기반이라 별도 처리 없이 함께 돌아온다
+- 복구는 `isDeleted = false`, `deletedAt = null`로 되돌리고, 같은 트랜잭션에서 아직 복구되지 않은 삭제 이력(`StoreDeletionLog.restoredAt = null`)에 `restoredAt`/`restoredByUserId`를 채운다 (이력은 지우지 않음). 삭제로 가려지거나 제외되던 곳이 모두 `isDeleted` 필터 기반이라 별도 처리 없이 함께 돌아온다
   - 매장 목록(`/stores`), 근무기록 매장 선택, 매장 검색의 "이미 등록된 매장" 판정
   - 코스 멤버: 포함돼 있던 코스에 다시 표시되고 코스 적용(일괄 생성) 대상에 다시 포함
   - 대시보드 "제거된 매장" 목록·카운트에서 제외 (`isDeleted: true` 조건)
@@ -29,6 +30,8 @@
 - 대시보드 "제거된 매장"과 달리 근무기록이 없는 매장도 포함하고 기간 제한이 없다
 - `deletedAt`은 KST `YYYY-MM-DD`. `deletedAt` 도입 전에 삭제된 매장은 `null` → "삭제일 기록 없음", 목록 맨 뒤
 - `hasActiveDuplicate`: 이름·주소(앞뒤 공백 무시)가 같은 활성 매장 존재 여부
+- `reason`/`reasonDetail`/`deletedByName`: 현재 삭제분(복구 안 된 이력) 기준. `reason = null`은 "기록 없음"(기능 도입 전 삭제)
+- `deletionCount`: 삭제 이력 수, `pastDeletions[]`: 현재 삭제분을 뺀 지난 이력(최신순, KST 날짜)
 - 검색은 클라이언트 필터 (목록을 한 번에 받음)
 
 ### 캐시

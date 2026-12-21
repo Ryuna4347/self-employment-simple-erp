@@ -12,6 +12,7 @@ import { useAnalytics } from "../hooks/use-analytics"
 import { RegionSection } from "./region-section"
 import { StaffRegionSection } from "./staff-region-section"
 import { WeekdayHeatmap } from "./weekday-heatmap"
+import { StoreDeletionSection } from "./store-deletion-section"
 import { SegmentedControl } from "./segmented-control"
 import { formatWon, formatWonShort } from "./scale"
 
@@ -165,6 +166,9 @@ export function AnalyticsContent() {
           <WeekdayHeatmap weekdays={data.weekdays} />
         </>
       )}
+
+      {/* 매장 삭제 추이: 자체 조회(직원 필터 미적용)라 위 데이터와 별개로 표시 */}
+      <StoreDeletionSection period={period} year={year} month={month} isStaffFiltered={userId !== "all"} />
 
       <RefreshFab onRefresh={() => refetch()} isFetching={isFetching} />
     </div>

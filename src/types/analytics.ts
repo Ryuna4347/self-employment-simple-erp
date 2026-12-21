@@ -4,6 +4,7 @@
  */
 
 import type { RegionArea } from "@/lib/region"
+import type { StoreDeletionReason, StoreDeletionReasonKey } from "@/lib/store-deletion"
 
 export type AnalyticsPeriod = "month" | "year"
 
@@ -123,4 +124,69 @@ export interface AnalyticsData {
     total: WeekdayValues
     staff: StaffWeekdayStat[]
   }
+}
+
+// ─────────────────────────────────────────────────────────────────
+// 매장 삭제 추이 (GET /api/admin/analytics/store-deletions)
+// ─────────────────────────────────────────────────────────────────
+
+/** 사유별 건수 (UNSPECIFIED = 사유 기록 없음, 기능 도입 전 삭제분) */
+export type StoreDeletionCounts = Record<StoreDeletionReasonKey, number>
+
+/** 추이 차트 한 달 */
+export interface StoreDeletionTrendBucket {
+  /** "YYYY-MM" (KST) */
+  key: string
+  year: number
+  month: number
+  /** 그 달에 일어난 삭제 (나중에 복구된 삭제 포함) */
+  deleted: StoreDeletionCounts
+  /** 그 달의 삭제 중 나중에 복구된 건 ("복구 제외" = deleted - restored) */
+  restored: StoreDeletionCounts
+  /** 아직 오지 않은 달 (KST 오늘 기준) */
+  isFuture: boolean
+}
+
+/** 비교 기간(이번/이전) 한 칸 */
+export interface StoreDeletionPeriodStat {
+  /** "2026년 12월" / "2026년" */
+  label: string
+  /** 표·요약 카드용 짧은 라벨 "12월" / "2026년" */
+  shortLabel: string
+  /** 기간 내 삭제 (나중에 복구된 삭제 포함) */
+  deleted: StoreDeletionCounts
+  /** 기간 내 삭제 중 나중에 복구된 건 */
+  restoredOfDeleted: StoreDeletionCounts
+  /** 기간 내 일어난 복구 건수 (삭제 시점 무관) */
+  restorations: number
+}
+
+/** 이번 기간 삭제 목록 1건 */
+export interface StoreDeletionEntry {
+  id: string
+  storeName: string
+  storeAddress: string
+  /** null = 사유 기록 없음 */
+  reason: StoreDeletionReason | null
+  reasonDetail: string | null
+  /** KST YYYY-MM-DD */
+  deletedAt: string
+  /** KST YYYY-MM-DD, 복구되지 않았으면 null */
+  restoredAt: string | null
+  deletedByName: string | null
+}
+
+export interface StoreDeletionAnalytics {
+  /** 월별 추이: 월별 모드는 선택 월까지 최근 12개월, 연간 모드는 선택 연도 1~12월 */
+  trend: StoreDeletionTrendBucket[]
+  /** 선택 기간 (월별: 선택 월, 연간: 선택 연도) */
+  current: StoreDeletionPeriodStat
+  /** 이전 기간 (월별: 전월, 연간: 전년) */
+  previous: StoreDeletionPeriodStat
+  /** 선택 기간 삭제 목록 (최신순, 최대 RECENT_LIMIT건) */
+  entries: StoreDeletionEntry[]
+  /** 선택 기간 삭제 전체 건수 (entries가 잘렸는지 판단용) */
+  entriesTotal: number
+  /** 삭제 시각 기록이 없어 추이에서 빠진 이력 수 (deletedAt 도입 전 삭제분) */
+  undatedCount: number
 }

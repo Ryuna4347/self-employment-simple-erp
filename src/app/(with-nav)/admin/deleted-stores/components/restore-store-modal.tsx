@@ -9,6 +9,7 @@ import {
   ResponsiveModalFooter,
 } from "@/components/ui/responsive-modal"
 import { Button } from "@/components/ui/button"
+import { formatStoreDeletionReason } from "@/lib/store-deletion"
 import type { DeletedStore } from "../hooks/use-deleted-stores"
 
 interface RestoreStoreModalProps {
@@ -46,6 +47,10 @@ export function RestoreStoreModal({
         {store && (
           <div className="px-4 sm:px-0 space-y-3 text-sm">
             <p className="text-gray-500 break-keep">{store.address}</p>
+            <p className="text-gray-700 break-keep">
+              <span className="text-gray-500">삭제 사유</span>{" "}
+              {formatStoreDeletionReason(store.reason, store.reasonDetail)}
+            </p>
 
             <ul className="list-disc pl-5 space-y-1 text-gray-700">
               <li>매장 목록과 근무기록 매장 선택에 다시 표시됩니다</li>
@@ -61,6 +66,22 @@ export function RestoreStoreModal({
                 </li>
               )}
             </ul>
+
+            {store.pastDeletions.length > 0 && (
+              <div className="rounded-md bg-gray-50 border border-gray-200 px-3 py-2">
+                <p className="font-medium text-gray-700 mb-1">지난 삭제 이력</p>
+                <ul className="space-y-0.5 text-gray-600">
+                  {store.pastDeletions.map((log) => (
+                    <li key={log.id} className="break-keep">
+                      {log.deletedAt ?? "날짜 기록 없음"} 삭제
+                      {log.restoredAt && ` → ${log.restoredAt} 복구`}
+                      {" · "}
+                      {formatStoreDeletionReason(log.reason, log.reasonDetail)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {store.hasActiveDuplicate && (
               <p
