@@ -1,5 +1,5 @@
 import { useInfiniteQuery, useMutation, useQueryClient, type InfiniteData } from "@tanstack/react-query"
-import { apiClient } from "@/lib/api-client"
+import { ApiError, apiClient } from "@/lib/api-client"
 import { STORE_VISITS_KEY } from "./use-store-visits"
 import type { PaymentType } from "@/generated/prisma/client"
 
@@ -139,7 +139,12 @@ function isWorkRecordsScope(value: unknown): value is WorkRecordsScope {
   return typeof value === "object" && value !== null && "date" in value
 }
 
-export function useWorkRecords(date: string, userId?: string, search?: string) {
+export function useWorkRecords(
+  date: string,
+  userId?: string,
+  search?: string,
+  options?: { enabled?: boolean },
+) {
   return useInfiniteQuery({
     queryKey: workRecordsListKey({ date, userId, search }),
     queryFn: async ({ pageParam }) => {
@@ -154,7 +159,7 @@ export function useWorkRecords(date: string, userId?: string, search?: string) {
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
       lastPage.pagination.hasNext ? lastPage.pagination.page + 1 : undefined,
-    enabled: !!date,
+    enabled: !!date && (options?.enabled ?? true),
     // 같은 날짜·담당자에서 검색어만 바뀐 경우 새 결과가 올 때까지 이전 목록을 유지한다
     // (목록이 "로딩 중..."으로 깜빡이지 않도록. 날짜/담당자가 바뀌면 다른 데이터라 유지하지 않음)
     placeholderData: (previousData, previousQuery) => {
@@ -184,6 +189,12 @@ export function useCreateWorkRecord() {
       queryClient.invalidateQueries({ queryKey: WORK_RECORDS_KEY })
       queryClient.invalidateQueries({ queryKey: DASHBOARD_KEY })
       queryClient.invalidateQueries({ queryKey: [...STORE_VISITS_KEY] })
+    },
+    onError: (error) => {
+      // 이미 등록된 매장(409): 목록을 갱신해 모달의 "등록됨" 표시를 최신으로 맞춘다
+      if (error instanceof ApiError && error.status === 409) {
+        queryClient.invalidateQueries({ queryKey: WORK_RECORDS_KEY })
+      }
     },
   })
 }

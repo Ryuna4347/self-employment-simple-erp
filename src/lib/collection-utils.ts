@@ -1,7 +1,7 @@
 import { format } from "date-fns"
 import { toKSTLocal } from "@/lib/date-utils"
 import { CARRYOVER_ITEM_PREFIX } from "@/lib/sales-utils"
-import type { PrismaClient } from "@/generated/prisma/client"
+import { Prisma, type PrismaClient } from "@/generated/prisma/client"
 
 type TransactionClient = Parameters<Parameters<PrismaClient["$transaction"]>[0]>[0]
 
@@ -11,8 +11,12 @@ type TransactionClient = Parameters<Parameters<PrismaClient["$transaction"]>[0]>
  */
 export const DIRECT_COLLECT_WINDOW_MS = 2 * 24 * 60 * 60 * 1000
 
+/** 다른 요청이 먼저 처리해 더 이상 수금할 수 없는 경우 (트랜잭션 전체 롤백용) */
+export class CollectionConflictError extends Error {}
+
 /**
  * 이월 수금 통합 처리
+ * - 대상 기록을 행 잠금으로 선점한 뒤 UNCOLLECTED인 것만 처리 (동시 승인·일괄 수금 시 이월 금액 중복 방지)
  * - 날짜 ASC 정렬
  * - 마지막 건 제외 모든 RecordItem.amount → 0 (salesAmount는 유지)
  * - 마지막 건에 "이월 수금" 항목 추가 (누적 금액, salesAmount = 0)
@@ -24,20 +28,30 @@ export async function consolidateAndCollect(
   collectedByUserId: string,
   collectedAt: Date,
 ) {
-  // 1. 대상 레코드 조회 (items 포함)
-  const records = await tx.workRecord.findMany({
-    where: { id: { in: workRecordIds } },
-    include: { items: true },
-  })
-
-  // UNCOLLECTED만 필터 + 날짜 ASC 정렬
-  const sortedRecords = records
-    .filter((r) => r.collectionStatus === "UNCOLLECTED")
-    .sort((a, b) => a.date.getTime() - b.date.getTime())
-
-  if (sortedRecords.length === 0) {
+  if (workRecordIds.length === 0) {
     return { updatedCount: 0, accumulatedAmount: 0 }
   }
+
+  // 1. UNCOLLECTED 레코드만 행 잠금으로 선점
+  // 같은 기록을 동시에 처리하면 나중 트랜잭션은 여기서 기다렸다가, 이미 COLLECTED가 된 기록을 제외한다.
+  // (id 순서로 잠가 겹치는 기록 묶음끼리 교착 상태가 되지 않도록 함)
+  const claimed = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM "WorkRecord"
+    WHERE id IN (${Prisma.join(workRecordIds)}) AND "collectionStatus" = 'UNCOLLECTED'
+    ORDER BY id
+    FOR UPDATE
+  `
+
+  if (claimed.length === 0) {
+    return { updatedCount: 0, accumulatedAmount: 0 }
+  }
+
+  // 잠근 뒤에 품목을 읽어야 최신 금액으로 계산된다 (날짜 ASC 정렬)
+  const sortedRecords = await tx.workRecord.findMany({
+    where: { id: { in: claimed.map((r) => r.id) } },
+    include: { items: true },
+    orderBy: { date: "asc" },
+  })
 
   const lastRecord = sortedRecords[sortedRecords.length - 1]
 
@@ -69,7 +83,7 @@ export async function consolidateAndCollect(
     }
   }
 
-  // 4. 전체 COLLECTED 처리
+  // 3. 전체 COLLECTED 처리
   const allRecordIds = sortedRecords.map((r) => r.id)
   await tx.workRecord.updateMany({
     where: { id: { in: allRecordIds } },

@@ -28,6 +28,7 @@ import type { Role } from "@/generated/prisma/client"
 import {
   useCreateWorkRecord,
   useUpdateWorkRecord,
+  useWorkRecords,
   type WorkRecordResponse,
   type CollectionStatus,
 } from "../hooks/use-work-records"
@@ -67,6 +68,8 @@ interface WorkRecordModalProps {
   selectedDate: Date
   editRecord?: WorkRecordResponse | null
   userRole: Role
+  /** 본인 기록 목록의 조회 범위 (목록 화면과 같은 캐시를 쓰기 위해 전달, 일반 직원은 undefined) */
+  ownRecordsUserId?: string
 }
 
 // 첨부 이미지 제한
@@ -92,6 +95,7 @@ export function WorkRecordModal({
   selectedDate,
   editRecord,
   userRole,
+  ownRecordsUserId,
 }: WorkRecordModalProps) {
   // 수정 모드 확인 (애니메이션 중 라벨 변경 방지)
   const [internalEditRecord, setInternalEditRecord] = useState<WorkRecordResponse | null>(null)
@@ -113,6 +117,19 @@ export function WorkRecordModal({
   const { data: stores = [], isLoading: isLoadingStores } = useStores(undefined, {
     enabled: open && !editRecord,
   })
+
+  // 선택한 날짜에 본인이 이미 등록한 매장 (추가 모드에서 중복 등록 안내용)
+  // 첫 페이지(100건)만 확인하며, 빠진 매장은 서버가 409로 막는다
+  const { data: ownRecords } = useWorkRecords(
+    format(selectedDate, "yyyy-MM-dd"),
+    ownRecordsUserId,
+    undefined,
+    { enabled: open && !editRecord },
+  )
+  const recordedStoreIds = useMemo(
+    () => new Set(ownRecords?.pages.flatMap((page) => page.records.map((record) => record.storeId))),
+    [ownRecords],
+  )
 
   // Mutations
   const createMutation = useCreateWorkRecord()
@@ -163,6 +180,8 @@ export function WorkRecordModal({
   const collectionStatus = watch("collectionStatus")
   const storeId = watch("storeId")
   const isClosed = collectionStatus === "CLOSED"
+  // 등록 직후 목록이 갱신되면서 닫히는 모달에 안내가 잠깐 뜨지 않도록 열려 있을 때만 판단
+  const isAlreadyRecorded = open && !isEditMode && recordedStoreIds.has(storeId)
 
   // 수금 상태 비활성화 조건
   // - PENDING 수금 확인 요청에 묶인 기록은 USER가 어떤 상태로도 전환 불가
@@ -437,7 +456,14 @@ export function WorkRecordModal({
                 getItemKey={(store) => store.id}
                 renderItem={(store) => (
                   <>
-                    <p className="text-sm font-medium text-gray-900">{store.name}</p>
+                    <p className="text-sm font-medium text-gray-900 flex items-center gap-1.5">
+                      {store.name}
+                      {recordedStoreIds.has(store.id) && (
+                        <span className="shrink-0 text-xs font-normal text-amber-700 bg-amber-100 px-1.5 py-0.5 rounded">
+                          등록됨
+                        </span>
+                      )}
+                    </p>
                     <p className="text-xs text-gray-500 flex items-center gap-1">
                       <MapPin className="size-3" />
                       {store.address}
@@ -450,6 +476,14 @@ export function WorkRecordModal({
               />
               {errors.storeId && (
                 <p className="text-xs text-red-500">{errors.storeId.message}</p>
+              )}
+              {isAlreadyRecorded && (
+                <p
+                  role="alert"
+                  className="text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg p-3"
+                >
+                  이 날짜에 이미 근무기록이 등록된 매장입니다. 내용을 바꾸려면 목록에서 기존 기록을 수정해주세요.
+                </p>
               )}
             </div>
           )}
@@ -744,7 +778,7 @@ export function WorkRecordModal({
             >
               취소
             </Button>
-            <Button type="submit" disabled={isLoading || isUploading || isCompressing || !isValid}>
+            <Button type="submit" disabled={isLoading || isUploading || isCompressing || !isValid || isAlreadyRecorded}>
               {isLoading || isUploading || isCompressing ? "처리 중..." : isEditMode ? "수정 완료" : "등록"}
             </Button>
           </ResponsiveModalFooter>

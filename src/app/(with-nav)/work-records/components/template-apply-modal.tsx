@@ -87,8 +87,10 @@ export function TemplateApplyModal({
           setSelectedTemplateId("")
           if (result.created > 0) {
             const parts = [`${result.created}개 기록이 생성되었습니다`]
-            if (result.skipped > 0) parts.push(`중복 ${result.skipped}개 제외`)
+            if (result.skipped > 0) parts.push(`이미 등록된 매장 ${result.skipped}개 제외`)
             toast.success(parts.join(" · "))
+          } else if (result.skipped > 0) {
+            toast.info(`이미 근무기록이 등록된 매장입니다 (${result.skipped}개)`)
           } else {
             toast.info("생성할 기록이 없습니다")
           }

@@ -158,7 +158,8 @@ export function useApproveCollectionRequest() {
       )
       return response.data
     },
-    onSuccess: () => {
+    // 다른 관리자가 먼저 처리해 실패한 경우에도 목록을 최신 상태로 맞춘다
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: COLLECTION_REQUESTS_KEY })
       queryClient.invalidateQueries({ queryKey: COLLECTION_HISTORY_KEY })
       queryClient.invalidateQueries({ queryKey: OUTSTANDING_KEY })
@@ -180,7 +181,8 @@ export function useRejectCollectionRequest() {
       )
       return response.data
     },
-    onSuccess: () => {
+    // 다른 관리자가 먼저 처리해 실패한 경우에도 목록을 최신 상태로 맞춘다
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: COLLECTION_REQUESTS_KEY })
       queryClient.invalidateQueries({ queryKey: WORK_RECORDS_KEY })
     },

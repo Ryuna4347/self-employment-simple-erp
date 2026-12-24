@@ -7,7 +7,9 @@ import { apiSuccess, ApiErrors } from "@/lib/api-response"
 import { dateToKSTMidnight, dateToKSTEndOfDay, toKSTDateString } from "@/lib/date-utils"
 import { DIRECT_COLLECT_WINDOW_MS } from "@/lib/collection-utils"
 import { toRecordItemData } from "@/lib/sales-utils"
-import type { Prisma } from "@/generated/prisma/client"
+import { Prisma } from "@/generated/prisma/client"
+
+const DUPLICATE_RECORD_MESSAGE = "이 날짜에 이미 근무기록이 등록된 매장입니다"
 
 const querySchema = z.object({
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "YYYY-MM-DD 형식이어야 합니다"),
@@ -393,7 +395,7 @@ export async function POST(request: NextRequest) {
   })
 
   if (existing) {
-    return ApiErrors.alreadyExists("해당 날짜에 이미 등록된 매장입니다")
+    return ApiErrors.alreadyExists(DUPLICATE_RECORD_MESSAGE)
   }
 
   // 휴업&폐업 시 items 강제 비움
@@ -430,7 +432,15 @@ export async function POST(request: NextRequest) {
       user: { select: { id: true, name: true } },
       collectedBy: { select: { id: true, name: true } },
     },
+  }).catch((error: unknown) => {
+    // 위 중복 확인을 동시에 통과한 요청은 DB 유니크 제약(userId, storeId, date)에서 걸린다
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return null
+    throw error
   })
+
+  if (!workRecord) {
+    return ApiErrors.alreadyExists(DUPLICATE_RECORD_MESSAGE)
+  }
 
   return apiSuccess(workRecord, 201)
 }

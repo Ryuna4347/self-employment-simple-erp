@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma"
 import { requireAdmin, isErrorResponse } from "@/lib/auth-guard"
-import { apiSuccess } from "@/lib/api-response"
-import { consolidateAndCollect } from "@/lib/collection-utils"
+import { apiSuccess, ApiErrors } from "@/lib/api-response"
+import { CollectionConflictError, consolidateAndCollect } from "@/lib/collection-utils"
 
 interface RouteContext {
   params: Promise<{ id: string }>
@@ -15,55 +15,55 @@ export async function POST(request: Request, context: RouteContext) {
   const { user } = authResult
   const { id } = await context.params
 
-  const result = await prisma.$transaction(async (tx) => {
-    // 1. 요청 조회
-    const collectionRequest = await tx.collectionRequest.findUnique({
-      where: { id },
-      include: {
-        items: {
-          include: {
-            workRecord: true,
-          },
-        },
-      },
-    })
-
-    if (!collectionRequest) {
-      throw new Error("NOT_FOUND")
-    }
-    if (collectionRequest.status !== "PENDING") {
-      throw new Error("ALREADY_PROCESSED")
-    }
-
-    // 2. UNCOLLECTED 레코드 ID 추출
-    const uncollectedIds = collectionRequest.items
-      .filter((item) => item.workRecord.collectionStatus === "UNCOLLECTED")
-      .map((item) => item.workRecordId)
-
-    if (uncollectedIds.length === 0) {
-      throw new Error("NO_UNCOLLECTED")
-    }
-
-    // 3. 이월 수금 통합 처리
-    const collectResult = await consolidateAndCollect(
-      tx,
-      uncollectedIds,
-      collectionRequest.requesterId, // 요청자
-      collectionRequest.createdAt, // 요청 시점
-    )
-
-    // 4. CollectionRequest 승인 처리
-    await tx.collectionRequest.update({
-      where: { id },
-      data: {
-        status: "APPROVED",
-        reviewerId: user.id,
-        reviewedAt: new Date(),
-      },
-    })
-
-    return collectResult
+  const collectionRequest = await prisma.collectionRequest.findUnique({
+    where: { id },
+    select: {
+      requesterId: true,
+      createdAt: true,
+      items: { select: { workRecordId: true } },
+    },
   })
 
-  return apiSuccess(result)
+  if (!collectionRequest) {
+    return ApiErrors.notFound("수금 확인 요청을 찾을 수 없습니다")
+  }
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      // 1. PENDING일 때만 승인으로 바꿔 요청을 선점
+      // (동시에 여러 번 승인해도 한 번만 통과. 수금 처리에 실패하면 함께 롤백된다)
+      const claimed = await tx.collectionRequest.updateMany({
+        where: { id, status: "PENDING" },
+        data: {
+          status: "APPROVED",
+          reviewerId: user.id,
+          reviewedAt: new Date(),
+        },
+      })
+      if (claimed.count === 0) {
+        throw new CollectionConflictError("이미 처리된 요청입니다")
+      }
+
+      // 2. 이월 수금 통합 처리 (UNCOLLECTED 기록만 처리됨)
+      const collectResult = await consolidateAndCollect(
+        tx,
+        collectionRequest.items.map((item) => item.workRecordId),
+        collectionRequest.requesterId, // 요청자
+        collectionRequest.createdAt, // 요청 시점
+      )
+      if (collectResult.updatedCount === 0) {
+        throw new CollectionConflictError("요청에 포함된 기록이 이미 모두 처리되어 승인할 수 없습니다")
+      }
+
+      return collectResult
+    })
+
+    return apiSuccess(result)
+  } catch (error) {
+    if (error instanceof CollectionConflictError) {
+      return ApiErrors.validationError(error.message)
+    }
+    console.error("수금 확인 요청 승인 오류:", error)
+    return ApiErrors.internalError("승인 처리 중 오류가 발생했습니다")
+  }
 }

@@ -56,8 +56,8 @@ collections/
 ## 관련 API
 
 - `GET/POST /api/collection-requests` - 수금 요청 목록/생성
-- `POST /api/collection-requests/[id]/approve` - 승인
-- `POST /api/collection-requests/[id]/reject` - 거부
+- `POST /api/collection-requests/[id]/approve` - 승인 (이미 처리된 요청이면 400 "이미 처리된 요청입니다")
+- `POST /api/collection-requests/[id]/reject` - 거부 (위와 동일)
 - `GET /api/admin/collection-history` - 수금 이력
 
 ---
