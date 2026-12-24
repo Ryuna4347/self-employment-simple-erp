@@ -2,6 +2,7 @@ import NextAuth from "next-auth"
 import { NextResponse, type NextFetchEvent, type NextRequest } from "next/server"
 import { authConfig } from "./auth.config"
 import { isAiBotUserAgent } from "./lib/ai-crawlers"
+import { applySessionCookiePolicy } from "./lib/session-policy"
 
 // =============================================================================
 // 미들웨어 (Auth + 점검 모드)
@@ -71,9 +72,9 @@ const { auth } = NextAuth(authConfig)
 type NextAuthMiddleware = (
   request: NextRequest,
   event: NextFetchEvent
-) => Promise<NextResponse | undefined> | NextResponse | undefined
+) => Promise<Response>
 
-export default function middleware(
+export default async function middleware(
   request: NextRequest,
   event: NextFetchEvent
 ) {
@@ -102,7 +103,9 @@ export default function middleware(
   }
 
   // 그 외는 NextAuth 의 authorized 콜백 결과를 그대로 사용한다.
-  return (auth as unknown as NextAuthMiddleware)(request, event)
+  // 응답에 담긴 세션 쿠키는 로그인 방식(일반/자동)에 맞게 후처리한다.
+  const response = await (auth as unknown as NextAuthMiddleware)(request, event)
+  return applySessionCookiePolicy(response, request)
 }
 
 export const config = {

@@ -92,6 +92,7 @@ src/
 │   ├── api-response.ts      # API 응답 헬퍼 (success/error)
 │   ├── auth-guard.ts        # 인증 검증 유틸 (requireAuth/Admin/WriteAccess/AdminRead)
 │   ├── collection-utils.ts  # 수금 관련 계산
+│   ├── session-policy.ts    # 로그인 유지 정책 (일반 12시간·세션 쿠키 / 자동 7일, 토큰 만료·쿠키 후처리. Edge 호환)
 │   ├── sales-utils.ts       # 매출 원금(salesAmount) 규칙, 이월 항목 판별, 집계 기준일
 │   ├── date-utils.ts        # 날짜 포매팅 (KST)
 │   ├── excel/               # 엑셀 내보내기
@@ -249,12 +250,16 @@ src/app/api/
 
 ## 인증 시스템
 
-- **JWT 세션**: Access Token 12시간 (Auth.js 기본 JWT 전략)
+- **JWT 세션**: Auth.js JWT 전략, 토큰의 `rememberMe`로 로그인 방식 구분 (DB 저장 없음)
+  - **일반 로그인**: 세션 쿠키(브라우저 종료 시 로그아웃) + 토큰 12시간. 접속 시 남은 시간이 1시간 이하이면 만료 시각을 1시간 연장
+  - **자동 로그인**("로그인 상태 유지" 체크): 7일 쿠키·토큰. 접속하면 그 시점부터 7일로 연장(마지막 연장 후 10분 지났을 때), 7일 미접속 시 로그아웃
+  - 만료 정책은 `lib/session-policy.ts` + `auth.config.ts`(미들웨어 공용)에 둔다. `auth.ts`에만 두면 미들웨어가 요청마다 Auth.js 기본값 30일로 재발급한다
+  - 미들웨어는 만료 시각이 바뀐 경우에만 세션 쿠키를 보낸다 (로그아웃과 동시에 처리되던 응답이 삭제된 쿠키를 되살리는 문제 방지)
 - **세션 검증**: 미들웨어(auth 콜백) → layout.tsx(user.id 체크) 2단계
 
 ### 세션 처리 흐름 (2단계)
 
-1. **미들웨어 (auth.config.ts)**: `auth?.user` 존재 여부 (비로그인 차단)
+1. **미들웨어 (auth.config.ts)**: `auth?.user` 존재 여부 (비로그인 차단. 페이지는 로그인 화면으로 리다이렉트, API는 401 JSON)
 2. **layout.tsx**: `user.id` 체크 (무효 세션 차단)
 
 ### 역할 (Role)
@@ -263,9 +268,7 @@ src/app/api/
 - **VIEWER**: 읽기 전용 계정, 관리자 대시보드만 접근 가능
 
 ### 향후 구현 예정 (미구현)
-- 로그인 상태 유지 (Remember Me): Refresh Token + iron-session 이중 쿠키 시스템
-- Sliding Session: Access Token 자동 갱신
-- Token Rotation: Refresh Token 사용 시마다 새 토큰 발급
+- 기기별 강제 로그아웃 / 비밀번호 변경 시 다른 기기 로그아웃 (`RefreshToken` 테이블은 현재 발급 로직 없음)
 
 ## 운영 모드
 
@@ -355,3 +358,4 @@ src/app/api/
 | 2026-12-21 | 분석 "매장 삭제 추이"를 차트 중심으로 축소 — 화면에는 한 줄 요약 + 사유별 누적 막대(마우스 올림·탭 툴팁)만 두고, 요약 카드·사유별 증감 표·삭제 매장 목록은 "자세히 보기" 상세 모달(지연 로드, "삭제 매장 관리" 링크)로 이동. 복구 포함/제외 토글은 차트·모달 공유 | admin/analytics 컴포넌트(store-deletion-section·detail-modal·shared), analytics AGENTS.md | 분석 페이지가 길어 삭제 추이는 흐름만 보고, 세부 내용은 필요할 때 열어 보도록 |
 | 2026-12-21 | 코스 카드 헤더에 "챙길 물품" 버튼 추가 → 코스 매장 순서대로 매장별 기본 품목(품목명 × 수량) 모달 (금액 숨김, 품목 없는 매장도 흐리게 유지, 조회 전용). `GET /api/store-templates/[id]/items`(requireAuth, 삭제 매장 제외), `useStoreTemplateItems` 훅, 모달 지연 로드. 마이그레이션 없음 | api/store-templates/[id]/items, store-templates 카드·클라이언트·훅·챙길 물품 모달, store-templates AGENTS.md | 순회 출발 전 코스에 필요한 매트·걸레 등을 매장별로 매장 화면을 하나씩 열지 않고 한 번에 확인하기 위함 |
 | 2026-12-21 | 검색·AI 수집 금지 — `robots.ts`(전체 Disallow + AI 크롤러/에이전트 명시), 루트 메타 robots noindex·noarchive 등, 전 경로 `X-Robots-Tag` 헤더, 미들웨어 AI 봇 User-Agent 403(`lib/ai-crawlers.ts`, `/robots.txt`는 인증·점검 모드 우회). 소스 보호: `productionBrowserSourceMaps: false` 명시, `poweredByHeader: false` | app/robots, app/layout, middleware, next.config, lib/ai-crawlers, AGENTS.md | 사내 ERP 화면·데이터가 검색 색인이나 AI 학습·요약에 수집되지 않도록. robots.txt는 권고라 무시하는 봇을 위해 UA 차단을 함께 둠 |
+| 2026-12-24 | 로그인 유지 방식 구분 — 일반 로그인은 세션 쿠키 + 토큰 12시간(접속 시 1시간 이하로 남으면 1시간 연장), "로그인 상태 유지" 체크 시 7일(접속 시 7일로 연장). 만료 설정을 미들웨어 공용 `auth.config.ts`로 이동, 만료 시각이 바뀐 경우에만 세션 쿠키 전송, 미로그인 API 요청은 리다이렉트 대신 401 JSON. 마이그레이션 없음 | lib/session-policy, auth, auth.config, middleware, api/auth/[...nextauth], types/next-auth, AGENTS.md | 체크 값이 쓰이지 않고 미들웨어가 기본값 30일로 재발급해 모든 사용자가 30일간 로그인 유지되던 문제 해소. 동시 요청이 로그아웃을 되돌리는 경합과, 만료 시 API가 로그인 페이지 HTML을 성공으로 받던 문제도 함께 수정 |
