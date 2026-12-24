@@ -153,9 +153,7 @@ export function CollectionRequestModal({
             toast.success("일괄 수금 처리가 완료되었습니다")
             handleOpenChange(false)
           },
-          onError: () => {
-            toast.error("수금 처리에 실패했습니다")
-          },
+          // 실패 메시지는 전역 mutation 에러 토스트가 서버 문구로 표시한다
         }
       )
     } else {

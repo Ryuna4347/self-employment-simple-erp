@@ -222,7 +222,7 @@ src/app/api/
 - **StoreItem**: 매장 기본 품목 (storeId, name, amount, quantity)
 - **StoreDeletionLog**: 매장 삭제 이력 (storeId, storeNameSnapshot, storeAddressSnapshot, reason, reasonDetail, deletedAt, deletedByUserId, restoredAt, restoredByUserId)
   - 삭제 1번 = 1줄, 복구 시 줄은 남기고 `restoredAt`만 채움. `reason = null`은 기능 도입 전 삭제분 백필("기록 없음")
-- **WorkRecord**: 방문 기록 (date, storeId, userId, collectionStatus, imageUrl, snapshots, sortOrder, collectedAt, collectedByUserId)
+- **WorkRecord**: 방문 기록 (date, storeId, userId, collectionStatus, imageUrl, snapshots, sortOrder, collectedAt, collectedByUserId). 같은 직원·매장·날짜는 1건만 (`@@unique([userId, storeId, date])`)
 - **RecordItem**: 거래 상세 (workRecordId, name, amount, salesAmount, quantity)
   - `amount`: 현재 잔액(수금 장부). 수금 처리 시 0, 이월 수금 시 마지막 건으로 이동
   - `salesAmount`: 매출 원금. 등록 시점 amount와 동일, 수금 처리로 변하지 않음. 이월 수금 항목은 0. 백필 없이 `SALES_AMOUNT_CUTOVER_DATE`(`src/lib/sales-utils.ts`)부터 수집
@@ -355,3 +355,4 @@ src/app/api/
 | 2026-12-21 | 분석 "매장 삭제 추이"를 차트 중심으로 축소 — 화면에는 한 줄 요약 + 사유별 누적 막대(마우스 올림·탭 툴팁)만 두고, 요약 카드·사유별 증감 표·삭제 매장 목록은 "자세히 보기" 상세 모달(지연 로드, "삭제 매장 관리" 링크)로 이동. 복구 포함/제외 토글은 차트·모달 공유 | admin/analytics 컴포넌트(store-deletion-section·detail-modal·shared), analytics AGENTS.md | 분석 페이지가 길어 삭제 추이는 흐름만 보고, 세부 내용은 필요할 때 열어 보도록 |
 | 2026-12-21 | 코스 카드 헤더에 "챙길 물품" 버튼 추가 → 코스 매장 순서대로 매장별 기본 품목(품목명 × 수량) 모달 (금액 숨김, 품목 없는 매장도 흐리게 유지, 조회 전용). `GET /api/store-templates/[id]/items`(requireAuth, 삭제 매장 제외), `useStoreTemplateItems` 훅, 모달 지연 로드. 마이그레이션 없음 | api/store-templates/[id]/items, store-templates 카드·클라이언트·훅·챙길 물품 모달, store-templates AGENTS.md | 순회 출발 전 코스에 필요한 매트·걸레 등을 매장별로 매장 화면을 하나씩 열지 않고 한 번에 확인하기 위함 |
 | 2026-12-21 | 검색·AI 수집 금지 — `robots.ts`(전체 Disallow + AI 크롤러/에이전트 명시), 루트 메타 robots noindex·noarchive 등, 전 경로 `X-Robots-Tag` 헤더, 미들웨어 AI 봇 User-Agent 403(`lib/ai-crawlers.ts`, `/robots.txt`는 인증·점검 모드 우회). 소스 보호: `productionBrowserSourceMaps: false` 명시, `poweredByHeader: false` | app/robots, app/layout, middleware, next.config, lib/ai-crawlers, AGENTS.md | 사내 ERP 화면·데이터가 검색 색인이나 AI 학습·요약에 수집되지 않도록. robots.txt는 권고라 무시하는 봇을 위해 UA 차단을 함께 둠 |
+| 2026-12-24 | 동시 수금 처리·근무기록 중복 등록 방지 — 수금 요청 승인/거부·어드민 일괄 수금을 `PENDING` 조건부 선점 + 근무기록 행 잠금으로 변경(이미 처리된 요청은 400 안내). `WorkRecord`에 `@@unique([userId, storeId, date])` 추가, 중복 등록 409, 추가 모달에 "등록됨" 배지·안내 문구·등록 버튼 비활성화, 코스 적용은 이미 등록된 매장을 건너뛰고 개수 안내. 마이그레이션 `20261224000000_add_work_record_unique` (기존 중복 기록이 있으면 실패하므로 적용 전 파일 상단 조회로 확인) | lib/collection-utils, api/collection-requests/[id]/approve·reject, api/work-records·batch-collect, api/store-templates/[id]/apply, prisma, work-records 모달·훅, admin/collections 훅, work-records·collections AGENTS.md | 같은 요청을 동시에 승인하면 이월 금액이 여러 번 더해지고, 동시에 등록하면 같은 매장 기록이 여러 건 생기던 문제 방지 |

@@ -407,6 +407,7 @@ export function WorkRecordsClient({ userId, userRole }: WorkRecordsClientProps) 
               selectedDate={selectedDate}
               editRecord={editingRecord}
               userRole={userRole}
+              ownRecordsUserId={isAdmin ? userId : undefined}
             />
           </MountOnFirstOpen>
 

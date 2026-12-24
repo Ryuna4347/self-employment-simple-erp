@@ -86,10 +86,13 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     const existingStoreIds = new Set(existingRecords.map((r) => r.storeId))
 
-    // 1. 중복되지 않는 매장 필터
-    const afterDuplicateFilter = template.members.filter(
-      (m) => !existingStoreIds.has(m.storeId)
-    )
+    // 1. 중복되지 않는 매장 필터 (이미 기록된 매장 + 코스에 두 번 들어간 매장 제외)
+    const seenStoreIds = new Set(existingStoreIds)
+    const afterDuplicateFilter = template.members.filter((m) => {
+      if (seenStoreIds.has(m.storeId)) return false
+      seenStoreIds.add(m.storeId)
+      return true
+    })
 
     // 1-1. 삭제된 매장 제외
     const afterDeleteFilter = afterDuplicateFilter.filter((m) => !m.store.isDeleted)
@@ -116,6 +119,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     // WorkRecord + RecordItem 벌크 생성 (2회 INSERT로 최적화)
     const workRecords = await prisma.$transaction(async (tx) => {
       // 1. WorkRecord 벌크 생성
+      // (위 중복 확인 이후 동시에 등록된 매장은 유니크 제약에 걸리므로 오류 대신 건너뛴다)
       const createdRecords = await tx.workRecord.createManyAndReturn({
         data: membersToCreate.map((member) => ({
           date: targetDate,
@@ -130,21 +134,24 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
           paymentTypeSnapshot: member.store.PaymentType,
           sortOrder: member.order,
         })),
+        skipDuplicates: true,
       })
 
       // 2. storeId → workRecordId 매핑 후 RecordItem 벌크 생성
       const storeToRecordId = new Map(
         createdRecords.map((r) => [r.storeId, r.id])
       )
-      const allItems = membersToCreate.flatMap((member) =>
-        member.store.storeItems.map((item) => ({
-          workRecordId: storeToRecordId.get(member.storeId)!,
+      const allItems = membersToCreate.flatMap((member) => {
+        const workRecordId = storeToRecordId.get(member.storeId)
+        if (!workRecordId) return [] // 동시 등록으로 건너뛴 매장
+        return member.store.storeItems.map((item) => ({
+          workRecordId,
           name: item.name,
           amount: item.amount,
           salesAmount: item.amount, // 매출 원금
           quantity: item.quantity,
         }))
-      )
+      })
       if (allItems.length > 0) {
         await tx.recordItem.createMany({ data: allItems })
       }
@@ -160,7 +167,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
 
     return apiSuccess({
       created: workRecords.length,
-      skipped: existingStoreIds.size,
+      skipped: existingStoreIds.size + (membersToCreate.length - workRecords.length),
       workRecords,
     })
   } catch (error) {

@@ -63,11 +63,11 @@ export function CollectionRequestCard({ request }: CollectionRequestCardProps) {
     [request.items]
   )
 
+  // 실패 메시지(이미 처리된 요청 등)는 전역 mutation 에러 토스트가 서버 문구로 표시한다
   const handleApprove = () => {
     if (!confirm("이 수금 확인 요청을 승인하시겠습니까?")) return
     approveMutation.mutate(request.id, {
       onSuccess: () => toast.success("수금 확인 요청이 승인되었습니다"),
-      onError: () => toast.error("승인 처리에 실패했습니다"),
     })
   }
 
@@ -75,7 +75,6 @@ export function CollectionRequestCard({ request }: CollectionRequestCardProps) {
     if (!confirm("이 수금 확인 요청을 거부하시겠습니까?")) return
     rejectMutation.mutate(request.id, {
       onSuccess: () => toast.success("수금 확인 요청이 거부되었습니다"),
-      onError: () => toast.error("거부 처리에 실패했습니다"),
     })
   }
 

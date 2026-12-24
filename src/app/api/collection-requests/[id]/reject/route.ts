@@ -16,25 +16,26 @@ export async function POST(request: Request, context: RouteContext) {
 
   const collectionRequest = await prisma.collectionRequest.findUnique({
     where: { id },
-    select: { id: true, status: true },
+    select: { id: true },
   })
 
   if (!collectionRequest) {
     return ApiErrors.notFound("수금 확인 요청을 찾을 수 없습니다")
   }
 
-  if (collectionRequest.status !== "PENDING") {
-    return ApiErrors.validationError("이미 처리된 요청입니다")
-  }
-
-  await prisma.collectionRequest.update({
-    where: { id },
+  // PENDING일 때만 거부 (동시에 승인된 요청을 거부로 덮어쓰지 않도록 조건부 갱신)
+  const result = await prisma.collectionRequest.updateMany({
+    where: { id, status: "PENDING" },
     data: {
       status: "REJECTED",
       reviewerId: user.id,
       reviewedAt: new Date(),
     },
   })
+
+  if (result.count === 0) {
+    return ApiErrors.validationError("이미 처리된 요청입니다")
+  }
 
   return apiSuccess({ rejected: true })
 }
