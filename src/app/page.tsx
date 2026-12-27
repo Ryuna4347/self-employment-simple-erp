@@ -1,11 +1,12 @@
 "use client";
 
-import { useState, useMemo, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useState, useMemo, useEffect, Suspense } from "react";
+import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { signIn } from "next-auth/react";
+import { toast } from "sonner";
 import {
   Form,
   FormControl,
@@ -18,6 +19,7 @@ import {
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Toaster } from "@/components/ui/sonner";
 import { Loader2, Store } from "lucide-react";
 import { koreanToEnglish } from "@/lib/korean-to-english";
 
@@ -32,14 +34,10 @@ type LoginFormValues = z.infer<typeof loginSchema>;
 
 // Suspense boundary 내부에서 useSearchParams를 사용하는 로그인 폼 컴포넌트
 function LoginForm() {
-  const router = useRouter();
   const searchParams = useSearchParams()
   const [isSubmitting, setIsSubmitting] = useState(false);
   // URL 파라미터로부터 파생되는 초기 에러 메시지
   const urlErrorMessage = useMemo(() => {
-    if (searchParams.get('sessionExpired') === 'true') {
-      return '세션이 만료되었습니다. 다시 로그인해주세요.'
-    }
     if (searchParams.get('authError') === 'true') {
       return '인증 정보가 유효하지 않습니다. 다시 로그인해주세요.'
     }
@@ -48,6 +46,15 @@ function LoginForm() {
   // 사용자 액션(로그인 시도)으로 설정한 에러 메시지가 우선
   const [errorOverride, setErrorOverride] = useState<string | null>(null)
   const errorMessage = errorOverride !== null ? errorOverride : urlErrorMessage
+
+  // 세션 만료로 넘어온 경우 토스트로 안내한다.
+  // 새로고침할 때마다 다시 뜨지 않도록 안내 후 주소에서 파라미터를 지운다.
+  const isSessionExpired = searchParams.get('sessionExpired') === 'true'
+  useEffect(() => {
+    if (!isSessionExpired) return
+    toast.error('세션이 만료되었습니다. 다시 로그인해주세요.', { id: 'session-expired' })
+    window.history.replaceState(null, '', '/')
+  }, [isSessionExpired])
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -78,8 +85,10 @@ function LoginForm() {
       } else if (result?.ok) {
         // 로그인 성공 - /work-records 로 이동
         // VIEWER 는 /work-records 의 서버 컴포넌트에서 /admin/dashboard 로 재리다이렉트된다
-        router.push("/work-records");
-        router.refresh();
+        // router.push 대신 페이지를 새로 불러온다. 만료된 탭에서 넘어온 경우 라우터 캐시에
+        // "/work-records → 만료 안내" 이동이 남아 있어 로그인 화면으로 되돌아오기 때문이다.
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 라우터 캐시를 비우기 위한 의도적인 전체 이동
+        window.location.assign("/work-records");
       }
     } catch {
       setErrorOverride("로그인 처리 중 오류가 발생했습니다.");
@@ -225,6 +234,8 @@ function LoginFormSkeleton() {
 export default function LoginPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 flex flex-col items-center justify-center px-4 py-8">
+      {/* 로그인 화면은 AppProviders 밖이라 토스트 영역을 직접 둔다 (폼보다 먼저 마운트되어야 진입 시 토스트가 표시됨) */}
+      <Toaster position="top-center" />
       <div className="w-full max-w-md">
         {/* 헤더 영역 */}
         <div className="text-center mb-8">

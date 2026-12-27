@@ -1,7 +1,7 @@
 import type { NextAuthConfig } from "next-auth"
 import { NextResponse } from "next/server"
 import { ApiErrors } from "@/lib/api-response"
-import { encodeSessionToken, REMEMBER_ME_MAX_AGE } from "@/lib/session-policy"
+import { encodeSessionToken, hasSessionCookie, REMEMBER_ME_MAX_AGE } from "@/lib/session-policy"
 
 // Edge 호환 설정 (Prisma, bcrypt 제외)
 export const authConfig = {
@@ -19,12 +19,16 @@ export const authConfig = {
     encode: encodeSessionToken,
   },
   callbacks: {
-    authorized({ auth, request: { nextUrl } }) {
+    authorized({ auth, request }) {
+      const { nextUrl } = request
       // Edge Runtime에서는 auth.user가 빈 객체 {}로 전달됨
       // user.id 체크는 불가하므로 user 존재 여부만 확인
       // 상세 검증은 (authenticated) layout에서 수행
       const isLoggedIn = !!auth?.user
       const pathname = nextUrl.pathname
+      // 세션 쿠키가 있는데 인증되지 않았으면 만료된 것이므로 로그인 화면에서 안내한다
+      const isExpired = !isLoggedIn && hasSessionCookie(request)
+      const expiredUrl = new URL("/?sessionExpired=true", nextUrl)
 
       // 로그인 페이지 접근 시: 이미 로그인된 사용자는 메인으로 리다이렉트
       // 단, sessionExpired=true인 경우는 세션 만료로 리다이렉트된 것이므로 로그인 페이지 표시
@@ -33,6 +37,9 @@ export const authConfig = {
           nextUrl.searchParams.get("sessionExpired") === "true"
         if (isLoggedIn && !isSessionExpired) {
           return NextResponse.redirect(new URL("/work-records", nextUrl))
+        }
+        if (isExpired && !isSessionExpired) {
+          return NextResponse.redirect(expiredUrl)
         }
         // 로그인 페이지는 비로그인 사용자 또는 세션 만료 사용자에게 허용
         return true
@@ -45,7 +52,7 @@ export const authConfig = {
           return ApiErrors.unauthorized("로그인이 필요합니다")
         }
         // 비로그인 시 로그인 페이지로 (callbackUrl 없이)
-        return NextResponse.redirect(new URL("/", nextUrl))
+        return NextResponse.redirect(isExpired ? expiredUrl : new URL("/", nextUrl))
       }
 
       // 관리자 전용 경로 체크
