@@ -85,7 +85,7 @@ src/
 │   ├── use-is-mobile.ts
 │   ├── use-is-touch-device.ts            # (pointer: coarse) 터치 기기 판별
 │   ├── use-address-action-preference.ts  # 주소 탭 동작 기억값 (localStorage, 기기별)
-│   ├── use-session-sync.ts
+│   ├── use-session-sync.ts               # 같은 브라우저의 탭 간 로그아웃 동기화 (BroadcastChannel)
 │   └── use-users.ts
 ├── lib/                 # 유틸리티 & 라이브러리
 │   ├── api-client.ts        # API fetch 래퍼 (인증 헤더)
@@ -256,6 +256,7 @@ src/app/api/
   - 만료 정책은 `lib/session-policy.ts` + `auth.config.ts`(미들웨어 공용)에 둔다. `auth.ts`에만 두면 미들웨어가 요청마다 Auth.js 기본값 30일로 재발급한다
   - 미들웨어는 만료 시각이 바뀐 경우에만 세션 쿠키를 보낸다 (로그아웃과 동시에 처리되던 응답이 삭제된 쿠키를 되살리는 문제 방지)
   - **만료 안내**: 세션 쿠키가 있는데 인증되지 않으면 만료로 보고 `/?sessionExpired=true`로 보내 로그인 화면에서 토스트 1회 표시. 로그아웃·미로그인·브라우저 종료(일반 로그인)는 쿠키가 없어 안내하지 않는다. 만료된 쿠키는 화면을 여는 요청에서만 지운다 (prefetch·API 요청이 먼저 지우면 안내가 빠짐)
+  - **탭 간 로그아웃**: 한 탭에서 로그아웃하면 쿠키가 지워진 뒤 `BroadcastChannel`로 알리고, 같은 브라우저의 다른 탭은 `/`로 이동한다 (`hooks/use-session-sync.ts`, `AppProviders`에서 구독). 신호를 받은 탭은 `signOut()`을 다시 호출하지 않는다 (늦게 받은 탭이 새로 로그인한 사용자를 로그아웃시키는 문제 방지)
 - **세션 검증**: 미들웨어(auth 콜백) → layout.tsx(user.id 체크) 2단계
 
 ### 세션 처리 흐름 (2단계)
@@ -362,3 +363,4 @@ src/app/api/
 | 2026-12-24 | 로그인 유지 방식 구분 — 일반 로그인은 세션 쿠키 + 토큰 12시간(접속 시 1시간 이하로 남으면 1시간 연장), "로그인 상태 유지" 체크 시 7일(접속 시 7일로 연장). 만료 설정을 미들웨어 공용 `auth.config.ts`로 이동, 만료 시각이 바뀐 경우에만 세션 쿠키 전송, 미로그인 API 요청은 리다이렉트 대신 401 JSON. 마이그레이션 없음 | lib/session-policy, auth, auth.config, middleware, api/auth/[...nextauth], types/next-auth, AGENTS.md | 체크 값이 쓰이지 않고 미들웨어가 기본값 30일로 재발급해 모든 사용자가 30일간 로그인 유지되던 문제 해소. 동시 요청이 로그아웃을 되돌리는 경합과, 만료 시 API가 로그인 페이지 HTML을 성공으로 받던 문제도 함께 수정 |
 | 2026-12-27 | 매장 카드 헤더 배치 변경 — 모바일은 매장명+화살표 / 주소 / 배지+방문일 버튼 3줄, sm 이상은 기존 한 줄 유지. 매장명 단어 단위 줄바꿈, 배지 말줄임, 잘린 주소 왼쪽 정렬. 기능 변경 없음 | stores/store-card, stores AGENTS.md | 방문일 버튼 추가 후 모바일에서 매장명·배지가 한 줄에 몰려 글자 단위로 꺾이는 문제 해소 |
 | 2026-12-27 | 세션 만료 안내 토스트 — 만료 후 주소로 접속하거나 새로고침해도(첫 화면 `/` 포함) 로그인 화면에서 "세션이 만료되었습니다" 토스트 표시. API 401 등 기존 만료 안내도 폼 안 문구 대신 같은 토스트로 통일, 표시 후 주소의 `sessionExpired` 제거. 자동 로그인 쿠키는 토큰(7일)보다 30일 더 유지, 만료 쿠키 삭제는 화면을 여는 요청에만 전송. 로그인 성공 시 라우터 이동 대신 페이지를 새로 불러와 만료된 탭의 라우터 캐시를 비움. 마이그레이션 없음 | auth.config, lib/session-policy, app/page, (auth) AGENTS.md | 미들웨어가 만료와 미로그인을 구분하지 않아, 주소 접속·새로고침 때는 이유 없이 로그인 화면만 보이던 문제 해소 |
+| 2026-12-27 | 탭 간 로그아웃 동기화 — 한 탭에서 로그아웃하면 같은 브라우저의 다른 탭도 바로 로그인 화면으로 이동(만료 토스트 없음). 만들어져 있었지만 호출되지 않던 `useSessionSync`를 `AppProviders`에 연결하고, 알림을 쿠키 삭제 후로 옮기고, 받은 탭은 재로그아웃 대신 `/`로 이동만 하도록 변경. 마이그레이션 없음 | hooks/use-session-sync, providers/app-providers, profile-content, (auth) AGENTS.md | 로그아웃해도 다른 탭에 이전 사용자의 화면이 남아 공용 PC에서 정보가 보이던 문제 해소 |

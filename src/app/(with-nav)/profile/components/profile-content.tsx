@@ -25,8 +25,11 @@ export function ProfileContent({ user }: ProfileContentProps) {
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
+    // 쿠키가 지워진 뒤에 다른 탭에 알려야 하므로 signOut의 자동 이동을 끄고 직접 이동한다
+    await signOut({ redirect: false });
     broadcastSignOut();
-    await signOut({ callbackUrl: "/" });
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- 이전 사용자의 화면·조회 캐시를 비우기 위한 의도적인 전체 이동
+    window.location.assign("/");
   };
 
   return (
