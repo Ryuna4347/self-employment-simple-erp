@@ -1,10 +1,22 @@
 import type { NextAuthConfig } from "next-auth"
 import { NextResponse } from "next/server"
+import { ApiErrors } from "@/lib/api-response"
+import { encodeSessionToken, REMEMBER_ME_MAX_AGE } from "@/lib/session-policy"
 
 // Edge 호환 설정 (Prisma, bcrypt 제외)
 export const authConfig = {
   pages: {
     signIn: "/",
+  },
+  // 미들웨어도 요청마다 토큰을 재발급하므로 만료 정책은 반드시 이 공용 설정에 둔다.
+  // (auth.ts에만 두면 미들웨어가 Auth.js 기본값 30일로 덮어쓴다)
+  // maxAge는 상한(자동 로그인 기준)이고, 일반 로그인은 encode와 쿠키 후처리에서 줄인다.
+  session: {
+    strategy: "jwt",
+    maxAge: REMEMBER_ME_MAX_AGE,
+  },
+  jwt: {
+    encode: encodeSessionToken,
   },
   callbacks: {
     authorized({ auth, request: { nextUrl } }) {
@@ -26,8 +38,13 @@ export const authConfig = {
         return true
       }
 
-      // 비로그인 시 로그인 페이지로 (callbackUrl 없이)
       if (!isLoggedIn) {
+        // API는 401로 응답해야 클라이언트의 전역 401 처리가 동작한다.
+        // (리다이렉트하면 로그인 페이지 HTML 200을 성공 응답으로 오인한다)
+        if (pathname.startsWith("/api/")) {
+          return ApiErrors.unauthorized("로그인이 필요합니다")
+        }
+        // 비로그인 시 로그인 페이지로 (callbackUrl 없이)
         return NextResponse.redirect(new URL("/", nextUrl))
       }
 

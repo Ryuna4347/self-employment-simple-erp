@@ -7,8 +7,6 @@ import { cache } from "react"
 import { authConfig } from "./auth.config"
 // 타입 확장은 src/types/next-auth.d.ts에서 처리
 
-const ACCESS_TOKEN_MAX_AGE = 12 * 60 * 60  // 12시간 (초 단위)
-
 // 동일 요청 내에서 auth()가 여러 번 호출돼도 DB 조회를 한 번으로 dedupe
 const getFreshUserById = cache(async (id: string) => {
   return prisma.user.findUnique({
@@ -59,14 +57,12 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
           name: user.name,
           loginId: user.loginId,
           role: user.role,
+          // signIn()이 폼 값으로 전송하므로 문자열로 들어온다
+          rememberMe: credentials.rememberMe === "true",
         }
       }
     })
   ],
-  session: {
-    strategy: "jwt",
-    maxAge: ACCESS_TOKEN_MAX_AGE,  // 12시간
-  },
   callbacks: {
     // JWT 토큰에 사용자 정보 추가
     async jwt({ token, user }) {
@@ -77,6 +73,8 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         return {
           id: user.id,
           loginId: user.loginId,
+          // 로그인 방식 — 토큰/쿠키 만료 정책(lib/session-policy)에서 사용
+          rememberMe: user.rememberMe ?? false,
         }
       }
       return token
