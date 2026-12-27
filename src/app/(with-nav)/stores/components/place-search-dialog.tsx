@@ -101,7 +101,7 @@ function PlaceSearchBody({
         />
       </div>
 
-      <div className="flex-1 min-h-[240px] overflow-y-auto -mx-1 px-1">
+      <div className="flex-1 min-h-[min(240px,40vh)] overflow-y-auto -mx-1 px-1">
         {isTooShort ? (
           <p className="py-10 text-center text-sm text-gray-500">
             상호를 {PLACE_SEARCH_MIN_LENGTH}글자 이상 입력해주세요

@@ -182,7 +182,7 @@ export function CollectionRequestModal({
 
   return (
     <ResponsiveModal open={open} onOpenChange={handleOpenChange} mobileVariant="fullscreen">
-      <ResponsiveModalContent className="sm:max-w-md">
+      <ResponsiveModalContent className="sm:max-w-md max-h-[90vh] overflow-hidden flex flex-col">
         <ResponsiveModalHeader>
           <ResponsiveModalTitle>
             {isAdmin ? "일괄 수금 처리" : "수금 확인 요청"}

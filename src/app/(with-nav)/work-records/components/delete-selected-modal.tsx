@@ -69,7 +69,7 @@ export function DeleteSelectedModal({
 
   return (
     <ResponsiveModal open={open} onOpenChange={handleOpenChange} mobileVariant="sheet">
-      <ResponsiveModalContent className="sm:max-w-md">
+      <ResponsiveModalContent className="sm:max-w-md max-h-[90vh] overflow-hidden flex flex-col">
         <ResponsiveModalHeader>
           <ResponsiveModalTitle className="flex items-center gap-2 text-red-600">
             <AlertTriangle className="size-5" />
@@ -80,7 +80,7 @@ export function DeleteSelectedModal({
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
 
-        <div className="space-y-4 py-4 px-4 sm:px-1">
+        <div className="flex-1 overflow-y-auto space-y-4 py-4 px-4 sm:px-1">
           {/* 경고 박스 */}
           <div className="bg-red-50 border border-red-200 rounded-lg p-4">
             <div className="flex items-start gap-2">

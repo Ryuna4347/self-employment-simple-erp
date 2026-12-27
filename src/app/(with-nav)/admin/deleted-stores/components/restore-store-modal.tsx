@@ -36,7 +36,7 @@ export function RestoreStoreModal({
 }: RestoreStoreModalProps) {
   return (
     <ResponsiveModal open={open} onOpenChange={onOpenChange} mobileVariant="sheet">
-      <ResponsiveModalContent className="sm:max-w-sm">
+      <ResponsiveModalContent className="sm:max-w-sm max-h-[90vh] overflow-hidden flex flex-col">
         <ResponsiveModalHeader>
           <ResponsiveModalTitle>매장 복구</ResponsiveModalTitle>
           <ResponsiveModalDescription>
@@ -45,7 +45,7 @@ export function RestoreStoreModal({
         </ResponsiveModalHeader>
 
         {store && (
-          <div className="px-4 sm:px-0 space-y-3 text-sm">
+          <div className="flex-1 overflow-y-auto px-4 sm:px-0 space-y-3 text-sm">
             <p className="text-gray-500 break-keep">{store.address}</p>
             <p className="text-gray-700 break-keep">
               <span className="text-gray-500">삭제 사유</span>{" "}
