@@ -5,6 +5,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { Toaster } from "@/components/ui/sonner";
 import { createQueryClient } from "@/lib/query-client";
+import { useSessionSync } from "@/hooks/use-session-sync";
 import type { Role } from "@/generated/prisma/client";
 import { AddressActionProvider } from "./address-action-provider";
 
@@ -39,12 +40,14 @@ interface AppProvidersProps {
  * **세션 처리**:
  * - 서버 컴포넌트(layout.tsx)에서 auth() 호출하여 처리
  * - 세션 에러 시 서버에서 로그인 페이지로 redirect
+ * - 다른 탭에서 로그아웃하면 이 탭도 로그인 페이지로 이동 (useSessionSync)
  *
  * **QueryClient 인스턴스 관리**:
  * - useState로 생성하여 SSR 시 클라이언트 간 공유 방지
  */
 export function AppProviders({ children, user }: AppProvidersProps) {
   const [queryClient] = useState(() => createQueryClient());
+  useSessionSync();
 
   return (
     <QueryClientProvider client={queryClient}>
