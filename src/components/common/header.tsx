@@ -45,7 +45,7 @@ export function Header({ user }: HeaderProps) {
     <header className="bg-white shadow-sm sticky top-0 z-40 border-b border-gray-100">
       <div className="px-4 py-4 flex items-center justify-between max-w-7xl mx-auto">
         {/* 좌측: 제품명 */}
-        <h1 className="text-lg font-semibold text-gray-900">Small-Shop ERP</h1>
+        <h1 className="text-lg font-semibold text-gray-900">태주상사</h1>
 
         {/* 우측: 네비게이션 및 프로필 */}
         <div className="flex items-center gap-3">
