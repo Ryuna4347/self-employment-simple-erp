@@ -234,7 +234,7 @@ export default function LoginPage() {
             </div>
           </div>
           <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-            Small-Shop ERP
+            태주상사
           </h1>
           <p className="text-gray-600 mt-2 text-sm">
             중소기업 및 자영업자 맞춤형 ERP
