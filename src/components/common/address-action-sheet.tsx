@@ -76,7 +76,7 @@ export function AddressActionSheet({
 }: AddressActionSheetProps) {
   return (
     <ResponsiveModal open={open} onOpenChange={onOpenChange} mobileVariant="sheet">
-      <ResponsiveModalContent className="sm:max-w-sm">
+      <ResponsiveModalContent className="sm:max-w-sm max-h-[90vh] overflow-hidden flex flex-col">
         <ResponsiveModalHeader>
           <ResponsiveModalTitle>주소 열기</ResponsiveModalTitle>
           <ResponsiveModalDescription className="break-keep">{address}</ResponsiveModalDescription>
@@ -110,7 +110,7 @@ function AddressActionOptions({
   const actions = isDesktop ? DESKTOP_ADDRESS_ACTIONS : ADDRESS_ACTIONS
 
   return (
-    <div className="px-4 sm:px-0 space-y-3">
+    <div className="flex-1 overflow-y-auto px-4 sm:p-1 space-y-3">
       <div className="space-y-2">
         {actions.map((action) => {
           const { icon: Icon, iconClassName } = ACTION_DISPLAY[action]

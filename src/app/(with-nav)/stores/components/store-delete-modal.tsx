@@ -80,7 +80,7 @@ export function StoreDeleteModal({
       }}
       mobileVariant="sheet"
     >
-      <ResponsiveModalContent className="sm:max-w-sm">
+      <ResponsiveModalContent className="sm:max-w-sm max-h-[90vh] overflow-hidden flex flex-col">
         <ResponsiveModalHeader>
           <ResponsiveModalTitle>매장 삭제</ResponsiveModalTitle>
           <ResponsiveModalDescription>
@@ -88,7 +88,7 @@ export function StoreDeleteModal({
           </ResponsiveModalDescription>
         </ResponsiveModalHeader>
 
-        <form id="store-delete-form" onSubmit={handleSubmit(onSubmit)} className="px-4 sm:px-0 space-y-3">
+        <form id="store-delete-form" onSubmit={handleSubmit(onSubmit)} className="flex-1 overflow-y-auto px-4 sm:px-1 space-y-3">
           <RadioGroup
             value={reason ?? ""}
             onValueChange={(value) =>

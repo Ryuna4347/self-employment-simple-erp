@@ -39,7 +39,7 @@ export function AddressSearchDialog({
 
   return (
     <ResponsiveModal open={open} onOpenChange={onOpenChange} mobileVariant="fullscreen">
-      <ResponsiveModalContent className="sm:max-w-lg flex flex-col">
+      <ResponsiveModalContent className="sm:max-w-lg max-h-[90vh] overflow-hidden flex flex-col">
         <ResponsiveModalHeader>
           <ResponsiveModalTitle>주소 검색</ResponsiveModalTitle>
           <ResponsiveModalDescription>
@@ -103,7 +103,7 @@ function PostcodeEmbed({
   }
 
   return (
-    <div className="relative flex-1 min-h-[400px] sm:h-[480px] sm:flex-none mx-4 mb-4 sm:mx-0 sm:mb-0 overflow-hidden rounded-md border border-gray-200">
+    <div className="relative flex-1 min-h-[400px] sm:min-h-0 sm:h-[480px] sm:flex-initial mx-4 mb-4 sm:mx-0 sm:mb-0 overflow-hidden rounded-md border border-gray-200">
       {/* 로딩 표시: 임베드(iframe)가 그려지면 그 아래로 가려짐 */}
       <div className="absolute inset-0 flex items-center justify-center text-gray-400">
         <Loader2 className="size-6 animate-spin" />
