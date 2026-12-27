@@ -85,52 +85,60 @@ export const StoreCard = React.memo(function StoreCard({
         onKeyDown={handleToggleKeyDown}
         className="w-full text-left focus:outline-none p-4 cursor-pointer"
       >
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-semibold text-gray-400 text-base flex-shrink-0">
-                {index + 1}.
-              </span>
-              <h3 className="font-semibold text-gray-900 text-base">
-                {store.name}
-              </h3>
-              {store.assignedUser && (
-                <span className="px-2 py-0.5 bg-blue-100 text-blue-700 rounded text-xs font-medium">
-                  {store.assignedUser.name}
-                </span>
-              )}
-              {store.PaymentType === "ACCOUNT" && store.managerName && (
-                <span className="px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs font-medium">
-                  {store.managerName}
-                </span>
-              )}
-            </div>
-            {/* 주소: 탭 시 지도 연동/복사 선택 (동작은 AddressButton 참고) */}
-            <AddressButton address={store.address} />
+        {/*
+          모바일: 매장명+화살표 / 주소 / 배지+방문일 3줄 (한 줄에 모으면 매장명·배지가 글자 단위로 꺾임)
+          sm 이상: 매장명·배지·방문일·화살표 한 줄 + 주소
+        */}
+        <div className="grid grid-cols-[minmax(0,1fr)_auto_1.25rem] items-start gap-x-3 sm:grid-cols-[fit-content(60%)_minmax(0,1fr)_auto_auto] sm:gap-x-2">
+          <div className="col-span-2 col-start-1 row-start-1 flex min-w-0 gap-2 sm:col-span-1 sm:self-center">
+            <span className="font-semibold text-gray-400 text-base flex-shrink-0">
+              {index + 1}.
+            </span>
+            <h3 className="min-w-0 font-semibold text-gray-900 text-base break-keep [overflow-wrap:anywhere]">
+              {store.name}
+            </h3>
           </div>
 
-          <div className="flex items-center gap-1.5 flex-shrink-0">
-            {onShowVisitDates && (
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 px-2 text-xs has-[>svg]:px-2"
-                aria-label={`${store.name} 방문일 보기`}
-                onClick={handleShowVisitDates}
-                onKeyDown={(e) => e.stopPropagation()}
-              >
-                <CalendarCheck className="size-3.5" />
-                방문일
-              </Button>
-            )}
-            <ChevronDown
-              className={cn(
-                "size-5 text-gray-400 transition-transform duration-300 flex-shrink-0",
-                isExpanded && "rotate-180"
-              )}
-            />
+          {/* 주소: 탭 시 지도 연동/복사 선택 (동작은 AddressButton 참고) */}
+          <div className="col-span-full row-start-2 mt-1 min-w-0">
+            <AddressButton address={store.address} className="text-left" />
           </div>
+
+          {/* 배지: 줄바꿈 없이 한 줄, 긴 입금자명은 말줄임 (전체는 펼침 영역에서 확인) */}
+          <div className="col-start-1 row-start-3 mt-2 flex min-h-7 min-w-0 items-center gap-1.5 self-center sm:col-start-2 sm:row-start-1 sm:mt-0">
+            {store.assignedUser && (
+              <span className="max-w-1/2 flex-shrink-0 truncate px-2 py-0.5 bg-blue-100 text-blue-700 rounded text-xs font-medium">
+                {store.assignedUser.name}
+              </span>
+            )}
+            {store.PaymentType === "ACCOUNT" && store.managerName && (
+              <span className="min-w-0 truncate px-2 py-0.5 bg-green-100 text-green-700 rounded text-xs font-medium">
+                {store.managerName}
+              </span>
+            )}
+          </div>
+
+          {onShowVisitDates && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="col-span-2 col-start-2 row-start-3 mt-2 h-7 px-2 text-xs has-[>svg]:px-2 sm:col-span-1 sm:col-start-3 sm:row-start-1 sm:mt-0"
+              aria-label={`${store.name} 방문일 보기`}
+              onClick={handleShowVisitDates}
+              onKeyDown={(e) => e.stopPropagation()}
+            >
+              <CalendarCheck className="size-3.5" />
+              방문일
+            </Button>
+          )}
+
+          <ChevronDown
+            className={cn(
+              "col-start-3 row-start-1 mt-0.5 size-5 text-gray-400 transition-transform duration-300 sm:col-start-4 sm:mt-1",
+              isExpanded && "rotate-180"
+            )}
+          />
         </div>
       </div>
 

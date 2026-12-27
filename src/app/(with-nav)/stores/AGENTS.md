@@ -77,6 +77,11 @@
 - 열 때마다 `key`를 바꿔 빈 폼으로 새로 마운트한다 (폼 초기화 effect 없음). 삭제 요청 중에는 닫히지 않음
 - 삭제 실패 토스트는 QueryClient 전역 처리
 
+### 매장 카드 헤더 배치
+- 모바일: 매장명+화살표 / 주소 / 담당자·입금자 배지+방문일 버튼 3줄. sm(640px) 이상: 매장명·배지·방문일·화살표 한 줄 + 주소
+- 매장명은 단어 단위로 줄바꿈(`break-keep`, 띄어쓰기 없는 긴 이름만 글자 단위), 배지는 줄바꿈하지 않고 말줄임 (전체 이름은 펼침 영역에서 확인)
+- DOM은 하나만 두고 grid 위치만 바꾼다 (모바일/데스크톱 마크업 중복 금지)
+
 ### 방문일 모달
 - 카드 헤더(접힌 상태에서도 보임)의 "방문일" 버튼 → `StoreVisitDatesModal`. 버튼 클릭은 카드 펼침 토글로 전파하지 않는다
 - 조회: `GET /api/work-records/store-visits?storeId=&months=3&status=COLLECTED` (`useStoreVisits`를 work-records 훅에서 재사용, `enabled: open`)
