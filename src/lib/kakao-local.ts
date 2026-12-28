@@ -1,5 +1,5 @@
 /**
- * Kakao 로컬 API — 키워드로 장소 검색 (서버 전용)
+ * Kakao 로컬 API — 키워드 장소 검색, 주소 검색 (서버 전용)
  *
  * - REST API 키는 서버 환경변수 `KAKAO_REST_API_KEY` 에만 둔다 (NEXT_PUBLIC_ 접두사 금지 → 브라우저 노출 방지)
  * - 키가 없으면 기능 비활성: 매장 검색 버튼이 숨겨지고 API는 503을 반환한다
@@ -11,6 +11,7 @@
 import { z } from "zod"
 
 const KEYWORD_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/keyword.json"
+const ADDRESS_SEARCH_URL = "https://dapi.kakao.com/v2/local/search/address.json"
 const REQUEST_TIMEOUT_MS = 5000
 // Kakao API 한 페이지 최대 문서 수
 const MAX_PAGE_SIZE = 15
@@ -91,22 +92,17 @@ function classifyError(status: number, body: unknown): KakaoLocalError["kind"] {
 }
 
 /**
- * 키워드(상호 등)로 장소 검색
+ * Kakao 로컬 API 호출 → documents 배열
  * @throws {KakaoLocalError} Kakao 응답 오류 / 네트워크 오류 / 타임아웃
  */
-export async function searchPlacesByKeyword(
-  query: string,
+async function requestDocuments(
+  url: string,
+  params: Record<string, string>,
   apiKey: string,
-  size: number = MAX_PAGE_SIZE,
-): Promise<PlaceSearchItem[]> {
-  const params = new URLSearchParams({
-    query,
-    size: String(Math.min(Math.max(size, 1), MAX_PAGE_SIZE)),
-  })
-
+): Promise<unknown[]> {
   let response: Response
   try {
-    response = await fetch(`${KEYWORD_SEARCH_URL}?${params.toString()}`, {
+    response = await fetch(`${url}?${new URLSearchParams(params).toString()}`, {
       headers: { Authorization: `KakaoAK ${apiKey}` },
       cache: "no-store",
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
@@ -137,9 +133,26 @@ export async function searchPlacesByKeyword(
   if (!parsed.success) {
     throw new KakaoLocalError("Kakao 로컬 API 응답 형식이 올바르지 않습니다", response.status, "unavailable")
   }
+  return parsed.data.documents
+}
+
+/**
+ * 키워드(상호 등)로 장소 검색
+ * @throws {KakaoLocalError} Kakao 응답 오류 / 네트워크 오류 / 타임아웃
+ */
+export async function searchPlacesByKeyword(
+  query: string,
+  apiKey: string,
+  size: number = MAX_PAGE_SIZE,
+): Promise<PlaceSearchItem[]> {
+  const documents = await requestDocuments(
+    KEYWORD_SEARCH_URL,
+    { query, size: String(Math.min(Math.max(size, 1), MAX_PAGE_SIZE)) },
+    apiKey,
+  )
 
   // 형식이 어긋난 문서는 건너뛴다 (전체 실패 방지)
-  return parsed.data.documents.flatMap((raw) => {
+  return documents.flatMap((raw) => {
     const doc = documentSchema.safeParse(raw)
     if (!doc.success) return []
     const d = doc.data
@@ -156,4 +169,31 @@ export async function searchPlacesByKeyword(
       },
     ]
   })
+}
+
+const addressDocumentSchema = z.object({
+  road_address: z
+    .object({ address_name: z.string(), main_building_no: z.string() })
+    .nullable()
+    .catch(null),
+  address: z
+    .object({ address_name: z.string(), main_address_no: z.string() })
+    .nullable()
+    .catch(null),
+})
+
+/**
+ * 주소로 검색 → 건물번호(번지)까지 있는 주소 문자열 목록 (도로명 우선, 카카오 정렬 순, 중복 제거)
+ * @throws {KakaoLocalError} Kakao 응답 오류 / 네트워크 오류 / 타임아웃
+ */
+export async function searchAddresses(query: string, apiKey: string): Promise<string[]> {
+  const documents = await requestDocuments(ADDRESS_SEARCH_URL, { query, size: "30" }, apiKey)
+  const addresses = documents.flatMap((raw) => {
+    const doc = addressDocumentSchema.safeParse(raw)
+    if (!doc.success) return []
+    const { road_address: road, address: lot } = doc.data
+    if (road?.main_building_no) return [road.address_name]
+    return lot?.main_address_no ? [lot.address_name] : []
+  })
+  return Array.from(new Set(addresses))
 }
