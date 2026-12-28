@@ -71,7 +71,7 @@ export function useAddressSuggestions(pages: string[][], nextPage: string[]) {
 interface SaveInput {
   items: AddressFixItem[]
   /** 한 묶음이 저장될 때마다 호출 */
-  onPageSaved: () => void
+  onPageSaved: (storeIds: Set<string>) => void
 }
 
 /** 화면에 나온 매장을 20곳씩 나눠 차례로 저장한다. 도중에 실패하면 그때까지 저장된 매장만 목록에서 뺀다 */
@@ -89,7 +89,7 @@ export function useSaveAddresses() {
             json: { items: pageItems },
           })
           pageItems.forEach((item) => savedIds.add(item.storeId))
-          onPageSaved()
+          onPageSaved(new Set(pageItems.map((item) => item.storeId)))
         }
       } finally {
         if (savedIds.size > 0) {
