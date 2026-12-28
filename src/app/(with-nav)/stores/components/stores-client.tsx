@@ -2,7 +2,8 @@
 
 import { useState, useMemo, useCallback, useEffect, useRef } from "react"
 import dynamic from "next/dynamic"
-import { Plus, Search, Store as StoreIcon } from "lucide-react"
+import Link from "next/link"
+import { MapPin, Plus, Search, Store as StoreIcon } from "lucide-react"
 import { useUser } from "@/components/providers/app-providers"
 import { canWrite } from "@/lib/role-utils"
 import { preloadOnIdle } from "@/lib/preload-on-idle"
@@ -184,11 +185,22 @@ export function StoresClient({ placeSearchEnabled = false }: StoresClientProps) 
   return (
     <div className="max-w-4xl mx-auto px-4 py-4 pb-24">
       {/* 헤더 */}
-      <div className="mb-6">
-        <h1 className="text-xl font-bold text-gray-900 mb-2">매장 관리</h1>
-        <p className="text-gray-600 text-sm">
-          매장 정보와 기본 품목을 관리합니다
-        </p>
+      <div className="mb-6 flex items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-gray-900 mb-2">매장 관리</h1>
+          <p className="text-gray-600 text-sm break-keep">
+            매장 정보와 기본 품목을 관리합니다
+          </p>
+        </div>
+        {/* 임시: 매장 주소 정리(일회용 화면)로 이동. 정리가 끝나면 화면과 함께 지운다 */}
+        {writable && (
+          <Button asChild variant="outline" className="flex-shrink-0">
+            <Link href="/stores/address-fix">
+              <MapPin className="size-4" />
+              주소 정리
+            </Link>
+          </Button>
+        )}
       </div>
 
       {/* 검색 */}
