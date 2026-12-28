@@ -55,6 +55,10 @@ export const AddressFixCard = memo(function AddressFixCard({
       ? [{ address: foundAddress, source: "직접 검색", sourceClass: "bg-blue-100 text-blue-800" }]
       : []),
   ]
+  // 중간저장된 선택인데 그사이 추천이 달라졌거나 추천을 불러오지 못한 경우에도 선택한 주소를 보여 준다
+  if (picked && !isSuggesting && !options.some((option) => option.address === picked)) {
+    options.push({ address: picked, source: "전에 선택", sourceClass: "bg-gray-200 text-gray-800" })
+  }
 
   let hint = ""
   if (!isSuggesting && options.length === 0) {
